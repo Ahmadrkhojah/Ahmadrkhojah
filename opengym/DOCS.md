@@ -28,7 +28,8 @@ code from Settings → Account → Admin dashboard.
 ## Options
 - `origin`: the exact address you open the app at (scheme, host, port). Sessions and links use it.
 - `password_login`, `invite_only`, `allow_guest`: sign-in rules (guests keep data only in the browser).
-- `webhooks`: lets a profile send signed webhooks (workout finished, record, weigh-in). Plain http
+- `webhooks`: lets a profile send signed webhooks (workout finished, record, weigh-in, and since
+  openGym 1.4.6 / app 0.2.5 workout started; each connection only gets the events ticked on it). Plain http
   and private addresses are allowed ONLY to Home Assistant itself (the Supervisor gateway, the name
   `homeassistant`): this app patches upstream's "whole home network" rule at build time, so a
   signed-in profile cannot make the app call other devices on your network. Use

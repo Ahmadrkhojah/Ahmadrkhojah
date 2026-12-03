@@ -86,7 +86,7 @@ export function inlineScriptHashes(html) {
   return out;
 }
 
-/** Upstream's default policy (web/Dockerfile, openGym 1.4.5) with the script hashes filled in. */
+/** Upstream's default policy (web/Dockerfile, openGym 1.4.5; unchanged in 1.4.6, checked 3 Dec 2026) with the script hashes filled in. */
 export function cspFor(hashes) {
   return [
     "default-src 'self'",
@@ -129,7 +129,7 @@ function prepareRoot() {
   const env = envFromOptions(opts);
   const html = fs.readFileSync('/usr/share/nginx/html/index.html', 'utf8');
   const hashes = inlineScriptHashes(html);
-  // Upstream 1.4.5 has exactly one inline script; none found means the CSP would break the app.
+  // Upstream 1.4.5 and 1.4.6 have exactly one inline script (index.html unchanged between them); none found means the CSP would break the app.
   if (hashes.length === 0) throw new Error('no inline script found in index.html: check the CSP step for this openGym version');
   if (hashes.length > 1) console.warn(`[prepare] ${hashes.length} inline scripts in index.html (expected 1); all are allowed`);
   fs.writeFileSync('/tmp/og/env', envText(env), { mode: 0o644 });

@@ -2,11 +2,11 @@
 #   stage "web": upstream's web image, only for its built app and its nginx template.
 #   final: upstream's API image (node + /app) plus Alpine's nginx, which serves the app and
 #          proxies /api to the API on 127.0.0.1:3000. Only nginx's port is published.
-# Bump: change 1.4.6 here AND in build.yaml, bump config.yaml version, review gate, publish.
+# Bump: change 1.4.7 here AND in build.yaml, bump config.yaml version, review gate, publish.
 # Pinned by tag (the cloud session that wrote this could not read ghcr digests); pin by digest
 # (@sha256:...) when a session can read them.
 ARG BUILD_FROM
-FROM ghcr.io/duartesantos8/opengym-web:1.4.6 AS web
+FROM ghcr.io/duartesantos8/opengym-web:1.4.7 AS web
 
 FROM ${BUILD_FROM}
 USER root

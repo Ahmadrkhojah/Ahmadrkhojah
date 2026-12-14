@@ -29,7 +29,8 @@ code from Settings → Account → Admin dashboard.
 - `origin`: the exact address you open the app at (scheme, host, port). Sessions and links use it.
 - `password_login`, `invite_only`, `allow_guest`: sign-in rules (guests keep data only in the browser).
 - `webhooks`: lets a profile send signed webhooks (workout finished, record, weigh-in, and since
-  openGym 1.4.6 / app 0.2.5 workout started; each connection only gets the events ticked on it). Plain http
+  openGym 1.4.6 / app 0.2.5 workout started; each connection only gets the events ticked on it; since
+  openGym 1.4.7 / app 0.2.6 a workout's payload also carries `timeZone` when the device sent one). Plain http
   and private addresses are allowed ONLY to Home Assistant itself (the Supervisor gateway, the name
   `homeassistant`): this app patches upstream's "whole home network" rule at build time, so a
   signed-in profile cannot make the app call other devices on your network. Use
@@ -57,7 +58,9 @@ It reads this app's own config folder (on the host `/addon_configs/<slug>/plans/
   `invites.json` (0600) and once to this log. Raise N for a fresh code. Once the person's profile
   exists and has synced once, their plan is merged in, once: routines added as new ones, custom
   exercises reused by name, programmes added (not started), the week set only if the profile has
-  none. A plan already in the profile (same routine names) is never added again. A copy of the
+  none. A plan already in the profile (same routine names) is never added again. (openGym 1.4.7's
+  in-app plan-file import numbers a clashing name, "Leg Day 2"; this helper does not: it skips the
+  plan instead, so a plan the person already imported by hand is not added twice.) A copy of the
   profile as it was goes to `/data/opengym/house/backups/` first. `"dry_run": true` only reports.
 - `status.json` says where each person is (no codes, no training data).
 - With the option `house_webhook` set, the followed person's live workout (`live`), weekly numbers

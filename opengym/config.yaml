@@ -5,9 +5,9 @@
 # Public since 22 Nov 2026 through the NGINX SSL proxy app (ha-config nginx_proxy/opengym.conf):
 # its own https address (see ha-config CLAUDE.md, openGym). Port 8780 itself is still never forwarded.
 name: openGym
-version: "0.2.5"
+version: "0.2.6"
 slug: opengym
-description: Self-hosted gym and body-weight log (openGym 1.4.6), invite-only, one port
+description: Self-hosted gym and body-weight log (openGym 1.4.7), invite-only, one port
 url: https://github.com/DuarteSantos8/openGym
 arch:
   - aarch64

@@ -5,7 +5,7 @@
 // that the build-time patches still find their anchors in that release's files and that every
 // upstream name the house sidecar uses is still there:
 //   git clone -q --filter=blob:none https://github.com/DuarteSantos8/openGym.git /tmp/og
-//   git -C /tmp/og checkout -q v1.4.6
+//   git -C /tmp/og checkout -q v1.4.7
 //   OG_UPSTREAM=/tmp/og node --test addons/opengym/tests/upstream.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

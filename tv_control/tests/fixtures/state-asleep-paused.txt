@@ -1,0 +1,17 @@
+@@POWER
+  mWakefulness=Asleep
+  Display Power: state=OFF
+@@WINDOW
+  mCurrentFocus=null
+  mFocusedApp=ActivityRecord{5d2e1b0 u0 com.example.home/.HomeActivity t31}
+@@MEDIA
+      package=com.stremio.one
+      state=PlaybackState {state=PAUSED(2), position=1203000, buffered position=0, speed=0.0, updated=99113, actions=3669, custom actions=[], active item id=-1, error=null}
+      package=com.google.android.youtube.tv
+      state=PlaybackState {state=PAUSED(2), position=0, buffered position=0, speed=0.0, updated=88213, actions=0, custom actions=[], active item id=-1, error=null}
+      package=com.netflix.ninja
+      state=PlaybackState {state=ERROR(7), position=0, buffered position=0, speed=0.0, updated=0, actions=0, custom actions=[], active item id=-1, error=null}
+@@HOME
+priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true
+com.example.home/com.example.ui.HomeActivity
+@@END

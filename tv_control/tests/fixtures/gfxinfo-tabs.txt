@@ -1,0 +1,32 @@
+Applications Graphics Acceleration Info:
+Uptime: 3402115 Realtime: 3402115
+
+** Graphics info for pid 5123 [com.example.home:home] **
+
+Stats since: 3380111000000ns
+Total frames rendered: 669
+Janky frames: 23 (3.44%)
+Janky frames (legacy): 41 (6.13%)
+50th percentile: 25ms
+90th percentile: 34ms
+95th percentile: 44ms
+99th percentile: 57ms
+Number Missed Vsync: 3
+Number High input latency: 77
+Number Slow UI thread: 6
+Number Slow bitmap uploads: 0
+Number Slow issue draw commands: 23
+Number Frame deadline missed: 23
+Number Frame deadline missed (legacy): 0
+HISTOGRAM: 5ms=0 6ms=0 7ms=0 8ms=1 9ms=2 10ms=4 11ms=9 12ms=11 13ms=20 14ms=31 15ms=40
+50th gpu percentile: 6ms
+90th gpu percentile: 11ms
+95th gpu percentile: 13ms
+99th gpu percentile: 21ms
+GPU HISTOGRAM: 1ms=12 2ms=80 3ms=95
+
+Font Cache (CPU):
+  Size: 1.13 kB
+Pipeline=Skia (OpenGL)
+Layout Cache Info:
+  Usage: 96/1000 entries

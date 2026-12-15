@@ -1,0 +1,7 @@
+# Plain Alpine (multi-arch, official image), pinned by minor version. Packages from its own repositories:
+# android-tools 35.0.2, nodejs 24, tailscale 1.90 (checked in the 3.23 aarch64 index, 15 Dec 2026); the build log
+# prints the exact package versions. Not pinned by digest yet: Docker Hub answered 429 from the cloud on 15 Dec 2026.
+# Pin it as alpine:3.23@sha256:<index digest> when a session can read it (docker buildx imagetools inspect alpine:3.23).
+build_from:
+  aarch64: alpine:3.23
+  amd64: alpine:3.23

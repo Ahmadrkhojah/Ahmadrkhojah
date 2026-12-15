@@ -1,0 +1,18 @@
+[
+ {"ph":"M","name":"thread_name","pid":10,"tid":11,"args":{"name":"CrRendererMain"}},
+ {"ph":"M","name":"thread_name","pid":10,"tid":12,"args":{"name":"Compositor"}},
+ {"ph":"X","name":"RunTask","pid":10,"tid":11,"ts":1000000,"dur":120000,"args":{"src_func":"OnTimer"}},
+ {"ph":"X","name":"Layout","pid":10,"tid":11,"ts":1010000,"dur":30000},
+ {"ph":"X","name":"UpdateLayoutTree","pid":10,"tid":11,"ts":1005000,"dur":4000},
+ {"ph":"X","name":"FunctionCall","pid":10,"tid":11,"ts":1001000,"dur":60000},
+ {"ph":"X","name":"Paint","pid":10,"tid":11,"ts":1050000,"dur":8000},
+ {"ph":"X","name":"RunTask","pid":10,"tid":11,"ts":1200000,"dur":20000},
+ {"ph":"X","name":"RunTask","pid":10,"tid":11,"ts":1300000,"dur":75000,"args":{"src_file":"app.js"}},
+ {"ph":"X","name":"RunTask","pid":10,"tid":12,"ts":1400000,"dur":90000},
+ {"ph":"X","name":"RasterTask","pid":10,"tid":13,"ts":1100000,"dur":5500},
+ {"ph":"b","name":"PipelineReporter","pid":10,"tid":12,"ts":1000500,"id":"0x1","args":{"chrome_frame_reporter":{"state":"STATE_PRESENTED_ALL"}}},
+ {"ph":"b","name":"PipelineReporter","pid":10,"tid":12,"ts":1017000,"id":"0x2","args":{"chrome_frame_reporter":{"state":"STATE_DROPPED"}}},
+ {"ph":"b","name":"PipelineReporter","pid":10,"tid":12,"ts":1034000,"id":"0x3","args":{"chrome_frame_reporter":{"state":"STATE_PRESENTED_PARTIAL"}}},
+ {"ph":"b","name":"PipelineReporter","pid":10,"tid":12,"ts":1051000,"id":"0x4","args":{"chrome_frame_reporter":{"state":"STATE_NO_UPDATE_DESIRED"}}},
+ {"ph":"e","name":"PipelineReporter","pid":10,"tid":12,"ts":1060000,"id":"0x4"}
+]

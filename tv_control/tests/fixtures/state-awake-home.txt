@@ -1,0 +1,8 @@
+@@POWER
+  mWakefulness=Awake
+@@WINDOW
+  mCurrentFocus=Window{8c1f2a3 u0 com.example.home/com.example.ui.HomeActivity}
+@@MEDIA
+@@HOME
+com.example.home/com.example.ui.HomeActivity
+@@END

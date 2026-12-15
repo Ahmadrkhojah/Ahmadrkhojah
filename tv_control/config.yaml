@@ -1,0 +1,84 @@
+# TV Control: ADB control and frame measuring of Android TVs for Claude, as a Home Assistant app.
+# Published copy. Add your TVs in the tvs option and copy Home Assistant's ADB key first (README.md).
+name: TV Control
+version: "0.1.0"
+slug: tv_control
+description: ADB control and frame measuring of Android TVs for Claude, through Home Assistant's MCP server
+url: https://developer.android.com/tools/adb
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+# Supervisor API only to announce the MCP server to Home Assistant (discovery). Lowest role.
+# No Home Assistant API and no Home Assistant token: this app can't touch doors, the garage or the alarm.
+hassio_api: true
+hassio_role: default
+discovery:
+  - mcp
+homeassistant_api: false
+host_network: false
+# No `ports:` (the gateway is on the internal Supervisor network only), no privileges, no devices.
+# Two maps: this app's own config folder (/config here; a copy of Home Assistant's ADB key goes there)
+# and /share (screenshots, traces, files and audit.log in /share/tv-control; APKs to install in /share/tmp).
+map:
+  - type: addon_config
+    read_only: false
+  - type: share
+    read_only: false
+watchdog: tcp://[HOST]:[PORT:8935]
+# Secrets stay out of backups: the access token, this app's own ADB key and its tailnet node key.
+# A restored app makes new ones (away TVs then ask their owner to accept the new key once).
+backup_exclude:
+  - token
+  - adbhome
+  - adbhome/*
+  - tailscale
+  - tailscale/*
+  - tvc-tmp/*
+  # The copy of Home Assistant's ADB key in this app's config folder (Home Assistant's own backup keeps the original).
+  - androidtv_adbkey
+  - androidtv_adbkey.pub
+options:
+  tvs: []
+  own_app_prefix: ""
+  webview_package: ""
+  idle_apps: []
+  panel_apps: []
+  never_disable_extra: []
+  allowed_lan: 192.168.1.0/24
+  apk_hosts: [github.com, objects.githubusercontent.com, release-assets.githubusercontent.com]
+  require_house_key: true
+  tailnet_node: false
+  tailnet_hostname: tv-control
+  tailnet_proxy: ""
+  max_result_chars: 40000
+  max_apk_mb: 300
+schema:
+  tvs:
+    - id: "match(^[a-z][a-z0-9_]{0,23}$)"
+      name: "str"
+      host: "match(^[A-Za-z0-9.-]{0,253}$)"
+      port: port
+      family: bool
+      away: bool
+      rules:
+        - "list(no_home|no_sleep|guarded_wake)"
+  own_app_prefix: "match(^([A-Za-z][A-Za-z0-9_]*\\.){0,4}$)"
+  webview_package: "match(^([A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+)?$)"
+  idle_apps:
+    - "match(^[A-Za-z][A-Za-z0-9_.]*$)"
+  panel_apps:
+    - "match(^[A-Za-z][A-Za-z0-9_.]*$)"
+  never_disable_extra:
+    - "match(^[A-Za-z][A-Za-z0-9_.]*\\*?$)"
+  allowed_lan: "match(^\\d{1,3}(\\.\\d{1,3}){3}/\\d{1,2}$)"
+  apk_hosts:
+    - "match(^[a-z0-9.-]+\\.[a-z]{2,}$)"
+  require_house_key: bool
+  tailnet_node: bool
+  tailnet_hostname: "match(^[a-z0-9][a-z0-9-]{0,40}$)"
+  tailnet_proxy: "match(^([A-Za-z0-9.-]{1,253}:[0-9]{2,5})?$)"
+  max_result_chars: int(5000,200000)
+  max_apk_mb: int(10,1000)

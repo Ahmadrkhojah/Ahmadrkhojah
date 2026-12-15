@@ -1,0 +1,9 @@
+@@POWER
+  mWakefulness=Awake
+@@WINDOW
+  mCurrentFocus=null
+  mFocusedApp=null
+@@MEDIA
+@@HOME
+com.example.home/com.example.ui.HomeActivity
+@@END

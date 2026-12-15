@@ -1,0 +1,12 @@
+@@POWER
+  mWakefulness=Awake
+  Display Power: state=ON
+@@WINDOW
+  mCurrentFocus=Window{8c1f2a3 u0 com.stremio.one/com.stremio.tv.MainActivity}
+  mFocusedApp=ActivityRecord{5d2e1b0 u0 com.stremio.one/com.stremio.tv.MainActivity t44}
+@@MEDIA
+      package=com.stremio.one
+      state=PlaybackState {state=3, position=55000, buffered position=0, speed=1.0, updated=1, actions=0, custom actions=[], active item id=-1, error=null}
+@@HOME
+com.example.home/com.example.ui.HomeActivity
+@@END

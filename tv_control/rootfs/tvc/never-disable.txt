@@ -1,0 +1,86 @@
+# Packages TV Control never disables, uninstalls or force-stops (manage_package, force_stop).
+# Copied 15 Dec 2026 from tv-debloat devices/never-disable.txt (keep the two in step when that list changes).
+# The house's own app packages are not in this file: they are the app option never_disable_extra.
+# One package per line; text after # is a comment. A trailing * means "this prefix".
+# --- Core Android: with one of these off, Android itself can stop booting ---
+# Source: upstream CleanYourTV tools/disable.sh CORE_RE (#884 Mi TV Stick, #2803 TCL location.fused boot loop, #2557)
+android
+android.ext.services
+android.ext.shared
+com.android.sdksandbox
+com.google.android.sdksandbox
+com.android.location.fused          # a TCL 43S5400A boot-looped into recovery with only this off (#2803)
+com.android.systemui
+com.android.shell                   # ADB itself
+com.android.phone
+com.android.settings
+com.android.tv.settings
+com.android.permissioncontroller
+com.google.android.permissioncontroller
+com.android.packageinstaller
+com.google.android.packageinstaller
+com.android.ext.services
+com.google.android.ext.services
+com.android.ext.shared
+com.google.android.ext.shared
+com.android.modulemetadata
+com.google.android.modulemetadata
+com.google.android.overlay.modules*
+com.android.providers.*             # except calendar/contacts/userdictionary/blockednumber, which upstream allows; we keep them anyway
+# --- TV middleware (MediaTek) ---
+# Source: upstream CleanYourTV tools/disable.sh (#1578 Haier H50H5F restart loop with com.cltv.mal off)
+com.cltv.mal
+com.mediatek.tis
+com.mediatek.tv.service
+com.mediatek.tv.agent
+com.mediatek.backgrounddetection    # off stops deep standby on TCL MediaTek boards (upstream CleanYourTV #4499, 8936915d; added 10 Dec 2026)
+
+# --- ATV Optimizer NEVER_DISABLE (bryanroscoe/shield_optimizer v2/crates/core/src/engine/safety.rs ~280-410) ---
+com.android.externalstorage
+com.android.bluetooth
+com.android.bluetoothmidiservice
+com.android.inputdevices
+com.android.keychain
+com.android.certinstaller
+com.google.android.gms
+com.google.android.gsf
+com.google.android.gsf.login
+com.google.android.inputmethod.latin   # the active keyboard: without it no Wi-Fi password, no search
+com.google.android.leanbackkeyboard
+com.android.inputmethod.latin
+# --- ATV Optimizer CAUTION list (same file ~430-441): kept here because our TVs use them ---
+com.google.android.speech.pumpkin
+com.android.printspooler
+
+# --- Upstream TCL "DO NOT DISABLE (load-bearing)" (examples/tcl-65c735/debloat.txt:111-115) ---
+com.tcl.settings
+com.tcl.system.server
+com.tcl.providers.config
+com.tcl.initsetup
+com.tcl.factory.view
+com.tcl.inputmethod.international
+com.tcl.eva                         # RemoterService accessibility helper
+com.tcl.suspension                  # source / Quick panel, Input key
+
+# --- House keeps (21 Nov 2026) ---
+com.google.android.apps.mediashell              # Cast receiver
+com.google.android.chromecast.chromecastservice # Cast service, Netflix button on the Streamer
+com.google.android.tv.remote.service            # phone remote / Google TV remote service
+com.google.android.katniss                      # voice search (mic button)
+com.google.android.tts
+com.android.vending                             # Play Store
+com.neilturner.aerialviews                      # the screensaver on every TV
+io.cleanyourtv.ui                               # a launcher used on some TVs
+com.tcl.tvinput                                 # TCL HDMI inputs and antenna
+com.tcl.tv                                      # TCL TV service
+com.tcl.tcl_bt_rcu_service                      # TCL Bluetooth remote
+com.tcl.autopair                                # TCL remote pairing
+com.tcl.keyhelp                                 # TCL remote keys
+com.tcl.ttvs                                    # TCL firmware updater (also ACR; kept for updates)
+com.tcl.airplay2                                # TCL AirPlay: the TCL has no other AirPlay receiver
+com.mediatek.AirplayAPK
+io.github.jqssun.airplay                        # AirPlay receiver on the Streamer
+com.majnioui.tv.prayer                          # Prayer Times
+com.mediatek.autopair                           # Haier remote pairing (kept in its batch1 notes)
+com.mediatek.hotkey.dispatcher                  # Haier hot keys
+com.cultraview.ota.hrota                        # Haier OTA

@@ -1,0 +1,3 @@
+Applications Graphics Acceleration Info:
+Uptime: 3402115 Realtime: 3402115
+No process found for: com.example.home

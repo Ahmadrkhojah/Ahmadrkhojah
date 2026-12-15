@@ -1,0 +1,8 @@
+@@POWER
+  mWakefulness=Dreaming
+@@WINDOW
+  mCurrentFocus=Window{1a2b u0 com.neilturner.aerialviews/com.neilturner.aerialviews.ui.screensaver.DreamActivity}
+@@MEDIA
+@@HOME
+com.example.home/com.example.ui.HomeActivity
+@@END

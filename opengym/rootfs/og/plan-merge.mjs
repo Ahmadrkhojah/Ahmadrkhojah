@@ -214,6 +214,65 @@ export function mergeInto(S, plan, { schedule = true, now = Date.now(), id = new
   return { status: 'added', routines: plan.routines.length, customEx: customs, programmes, week };
 }
 
+// The progression rules a plan file may set on rows a profile already has. Others are refused: each
+// openGym policy needs its own extra fields, and none of them is used by this house's plans.
+const PROG_ALLOWED = ['off', 'double'];
+const REPS_MAX = 200, INC_MAX = 50; // our own caps: reps (both sides together) and kg per step
+
+/**
+ * Copies ONLY the progression rules of `plan` (from readPlan) onto the routines the profile already
+ * has (`S` is mutated; pass a copy). Per routine: `excludeFromProgression: true` when the plan says
+ * so. Per row that states a `prog`: `prog`, and for "double" also the range (`repsMin`..`reps`) and
+ * `inc`. Nothing else changes: no names, week, sets, notes, rests or workouts, and on an "off" row
+ * the reps stay as they are.
+ *
+ * All or nothing. A routine is matched by name, its rows by position AND exercise (customs by name
+ * and body part, as in mergeInto). If one does not match, the person has edited that routine, so a
+ * rule could land on the wrong move: every mismatch is listed and the caller must not write. The
+ * same holds for a "double" row whose reps are no longer the bottom of the range.
+ * A profile not in kg (the steps are kg) is refused with { unit: true }.
+ * Returns { mismatch: [text], routines, excluded, rows, off, double }: `routines` matched,
+ * `excluded` and `rows` really changed, `off`/`double` the rows that now hold each rule.
+ */
+export function applyProgression(S, plan) {
+  const out = { mismatch: [], routines: 0, excluded: 0, rows: 0, off: 0, double: 0 };
+  if (S?.unit != null && S.unit !== 'kg') return { ...out, unit: true };
+  const mine = Array.isArray(S?.routines) ? S.routines.filter(isMap) : [];
+  const customs = Array.isArray(S?.customEx) ? S.customEx.filter(isMap) : [];
+  const exMap = idMap();
+  for (const c of plan.customEx) {
+    const same = customs.find(x => nameKey(x.n) === nameKey(c.n) && x.bp === c.bp);
+    if (same) exMap[c.id] = same.id;
+  }
+  for (const r of plan.routines) {
+    const bad = why => out.mismatch.push(`${r.name.trim().slice(0, 80)}: ${why}`);
+    const hits = mine.filter(x => nameKey(x.name) === nameKey(r.name));
+    if (hits.length !== 1) { bad(hits.length ? 'in the profile more than once' : 'not in the profile'); continue; }
+    const rows = Array.isArray(hits[0].ex) ? hits[0].ex : [];
+    if (rows.length !== r.ex.length) { bad(`${rows.length} rows in the profile, ${r.ex.length} in the plan`); continue; }
+    out.routines++;
+    if (r.excludeFromProgression === true && hits[0].excludeFromProgression !== true) { hits[0].excludeFromProgression = true; out.excluded++; }
+    r.ex.forEach((p, i) => {
+      const e = rows[i], n = `row ${i + 1}`;
+      if (!isMap(e) || e.id !== (exMap[p.id] || p.id)) { bad(`${n} is another exercise`); return; }
+      if (p.prog === undefined) return; // the plan states no rule for this row
+      if (!PROG_ALLOWED.includes(p.prog)) { bad(`${n} has a rule this edit can't set`); return; }
+      const set = { prog: p.prog };
+      if (p.prog === 'double') {
+        const whole = v => Number.isInteger(v) && v > 0 && v <= REPS_MAX;
+        const step = typeof p.inc === 'number' && p.inc > 0 && p.inc <= INC_MAX; // stored as given, so a real number only
+        if (p.mode || !whole(p.repsMin) || !whole(p.reps) || p.reps <= p.repsMin || !step) { bad(`${n} has no valid range and step`); return; }
+        if ((e.mode && e.mode !== 'reps') || !!e.side !== !!p.side) { bad(`${n} is counted another way in the profile`); return; }
+        if (Number(e.reps) !== p.repsMin && !(e.prog === 'double' && Number(e.reps) === p.reps)) { bad(`${n} has other reps in the profile`); return; }
+        Object.assign(set, { repsMin: p.repsMin, reps: p.reps, inc: p.inc });
+      }
+      out[p.prog]++;
+      if (Object.entries(set).some(([k, v]) => e[k] !== v)) { Object.assign(e, set); out.rows++; }
+    });
+  }
+  return out;
+}
+
 /**
  * One-off edit of a profile document `S` (mutated; pass a copy), the pure part of house.edit:
  *   1. renames: `rename` maps an exact old routine/programme name (compared as written, NFKC) to a

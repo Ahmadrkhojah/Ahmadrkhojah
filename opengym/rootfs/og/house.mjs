@@ -24,6 +24,9 @@
 //      `"edit": {"id", "rename": {old: new}, "plan": "file.json", "week": "replace"}` is applied once
 //      per edit id (house.edit: renames, then the optional plan, then the week replaced from that plan,
 //      all in one backed-up write), after the person's own plan has been added. A new id applies again.
+//      `"edit": {"id", "progression": "file.json"}` (alone, never with the fields above) copies only the
+//      progression rules of that plan file onto the routines the profile already has (house.progression).
+//      If a routine no longer matches, nothing is written; status.json says "not yet: ..." and why.
 // State that must survive a restart: /data/opengym/house/state.json (applied plans, invite
 // generations). Status for people and tools: /config/plans/status.json (no codes, no training data).
 import fs from 'node:fs';
@@ -56,10 +59,15 @@ export const localToday = (now = Date.now()) => new Date(now + UTC_OFFSET_H * 36
 const nameKey = s => String(s || '').normalize('NFKC').trim().toLowerCase();
 const label = s => String(s || '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 30);
 
-/** A person's `edit` field, checked strictly: { id, rename, plan, weekReplace } or { error }. */
+/** A person's `edit` field, checked strictly: { id, rename, plan, weekReplace, progression } or { error }. */
 export function readEdit(e) {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return { error: 'edit is not an object' };
   if (typeof e.id !== 'string' || !EDIT_ID_RX.test(e.id)) return { error: 'edit id must be 2-40 chars of a-z 0-9 -' };
+  if (e.progression != null) {
+    if (typeof e.progression !== 'string' || !FILE_RX.test(e.progression)) return { error: 'edit has a bad progression file name' };
+    if (e.rename != null || e.plan != null || e.week != null) return { error: 'edit progression must stand alone' };
+    return { id: e.id, rename: {}, plan: null, weekReplace: false, progression: e.progression };
+  }
   let rename = {};
   if (e.rename != null) {
     if (typeof e.rename !== 'object' || Array.isArray(e.rename)) return { error: 'edit rename is not a map' };
@@ -79,7 +87,7 @@ export function readEdit(e) {
   if (e.week != null && e.week !== 'replace') return { error: 'edit week can only be "replace"' };
   if (e.week === 'replace' && !plan) return { error: 'edit week needs a plan' };
   if (!plan && !Object.keys(rename).length) return { error: 'edit has nothing to do' };
-  return { id: e.id, rename, plan, weekReplace: e.week === 'replace' };
+  return { id: e.id, rename, plan, weekReplace: e.week === 'replace', progression: null };
 }
 
 /** The manifest, checked; bad entries are left out with a reason. Never throws. */
@@ -299,10 +307,25 @@ async function main() {
         if (!ed) continue;
         const row = status.people[person.tag];
         const done = st.edited[person.tag]?.[ed.id];
+        if (done?.progression) { row.edit = { id: ed.id, ...done }; continue; }
+        if (done && ed.progression) { row.edit = { id: ed.id, status: 'not done: this edit id was used by another edit, give it a new one' }; continue; }
         if (done) { row.edit = { id: ed.id, status: done.status, at: done.at, renamed: done.renamed, kept: done.kept, missing: done.missing, plan: done.plan, week: done.week, ...(done.weekUnmatched ? { weekUnmatched: done.weekUnmatched } : {}), backup: done.backup || null }; continue; }
         const u = userOfTag.get(person.tag);
         if (!u || !u.synced) { row.edit = { id: ed.id, status: 'waiting for the profile' }; continue; }
         if (person.plan && !st.applied[person.tag]) { row.edit = { id: ed.id, status: 'waiting for the plan' }; continue; }
+        if (ed.progression) {
+          try {
+            const r = await ask({ cmd: 'house.progression', uid: u.id, id: ed.id, file: ed.progression, dryRun: man.dryRun });
+            const res = { status: r.status, progression: { routines: r.routines, excluded: r.excluded, rows: r.rows, off: r.off, double: r.double }, backup: r.backup || null };
+            row.edit = { id: ed.id, ...res };
+            if (!man.dryRun) {
+              (st.edited[person.tag] = st.edited[person.tag] || {})[ed.id] = { at: new Date().toISOString(), ...res };
+              writeJson(STATE_FILE, st);
+              log(`edit ${ed.id} for ${person.label}: ${r.status}, progression on ${r.rows} rows, ${r.excluded} routines excluded`);
+            }
+          } catch (e) { row.edit = { id: ed.id, status: `not yet: ${e.message}` }; }
+          continue;
+        }
         try {
           const r = await ask({ cmd: 'house.edit', uid: u.id, id: ed.id, rename: ed.rename, file: ed.plan, weekReplace: ed.weekReplace, dryRun: man.dryRun });
           const res = { status: r.status, renamed: r.renamed, kept: r.kept, missing: r.missing, plan: r.plan ? r.plan.status : null, week: r.week, ...(r.weekUnmatched ? { weekUnmatched: r.weekUnmatched } : {}), backup: r.backup || null };

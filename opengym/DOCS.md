@@ -62,6 +62,12 @@ It reads this app's own config folder (on the host `/addon_configs/<slug>/plans/
   in-app plan-file import numbers a clashing name, "Leg Day 2"; this helper does not: it skips the
   plan instead, so a plan the person already imported by hand is not added twice.) A copy of the
   profile as it was goes to `/data/opengym/house/backups/` first. `"dry_run": true` only reports.
+- One-off progression edit (0.2.7): `"edit": { "id": "rules-1", "progression": "me-plan.json" }` on a
+  person copies ONLY the progression rules of that plan file (each row's `prog`, the rep range and step
+  of `double` rows, `excludeFromProgression`) onto the routines the profile already has, once per id,
+  after a profile copy. Names, week, sets, notes and workouts stay. If a routine no longer has the
+  plan's rows, nothing is written and `status.json` says which one; only `off` and `double` are allowed.
+  It only sets rules: it never clears an exclusion, and a row going from `double` to `off` keeps its range.
 - `status.json` says where each person is (no codes, no training data).
 - With the option `house_webhook` set, the followed person's live workout (`live`), weekly numbers
   (`stats`, Sunday to Saturday) and loaded plans (`plan`) are POSTed to

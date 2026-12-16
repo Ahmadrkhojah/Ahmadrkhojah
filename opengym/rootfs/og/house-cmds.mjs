@@ -30,6 +30,12 @@
 //                          routine counts as already there), and with weekReplace sets the profile's week from
 //                          that plan even when it has one. The logic is applyEdit() in plan-merge.mjs. One
 //                          backup copy, one commitState, one audit line. Logged workouts are never touched.
+//   house.progression {uid, id, file, dryRun}
+//                          a one-off edit that copies ONLY the progression rules (prog, double's rep range
+//                          and step, excludeFromProgression) of the plan file /config/plans/<file> onto the
+//                          routines the profile already has (applyProgression() in plan-merge.mjs). Refused
+//                          as a whole, naming the mismatches, when a routine no longer has the plan's rows.
+//                          One backup copy, one commitState, one audit line, like house.edit.
 //   house.live {uid}       the profile's live-workout heartbeat (POST /api/activity), or null
 //   house.stats {uid, today}  workouts and sets of this week and last week (Sunday to Saturday,
 //                          the house's week), the app's own week streak, and the last workout's id.
@@ -38,7 +44,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { readPlan, mergeInto, applyEdit } from './plan-merge.mjs';
+import { readPlan, mergeInto, applyEdit, applyProgression } from './plan-merge.mjs';
 import { streakWeeks } from '/app/trainers/projections.js';
 import { workoutPayload } from '/app/integrations/events.js';
 
@@ -228,6 +234,45 @@ export async function handle(msg, ctx) {
       const done = ctx.commitState(u.id, cur, next, { overRead: true, stamped: false });
       if (done.status !== 200) return { error: 'write refused', status: done.status, body: done.body };
       audit(CLI_REQ, 'token.write', { user: u, msg: `house edit ${msg.id}: ${did.renamed.length} names${did.plan?.status === 'added' ? `, plan ${did.plan.routines} routines` : ''}, week ${did.week}` });
+      return { status: 'edited', ...out, backup: path.basename(bak), rev: done.body.rev };
+    }
+    case 'house.progression': {
+      const u = userOf(ctx, msg.uid);
+      if (!u) return { error: 'no such profile' };
+      if (u.disabled) return { error: 'profile disabled' };
+      if (!EDIT_ID_RX.test(String(msg.id || ''))) return { error: 'bad edit id' };
+      if (!FILE_RX.test(String(msg.file || ''))) return { error: 'bad file name' };
+      let plan, text;
+      try {
+        const f = path.join(PLAN_DIR, msg.file);
+        const st = fs.lstatSync(f);
+        if (!st.isFile() || st.size > PLAN_MAX) return { error: 'plan file missing or too big' };
+        text = fs.readFileSync(f, 'utf8');
+      } catch { return { error: 'plan file missing' }; }
+      try { plan = readPlan(text); } catch (e) { return { error: 'bad plan', code: e.code || 'bad', detail: String(e.message).slice(0, 120) }; }
+      // Read, change and write without an await in between (see house.plan).
+      const cur = ctx.readStateStrict(u.id);
+      if (cur === ctx.UNREADABLE) return { error: 'state unreadable' };
+      if (!cur) return { error: 'not synced', code: 'not-synced' };
+      const next = JSON.parse(JSON.stringify(cur));
+      const did = applyProgression(next, plan);
+      if (did.unit) return { error: 'profile not in kg' };
+      // The text reaches status.json as "not yet: ..."; nothing is written.
+      if (did.mismatch.length) return { error: `does not match the profile (${did.mismatch.length}): ${did.mismatch.slice(0, 5).join('; ').slice(0, 400)}`, code: 'mismatch' };
+      const out = { routines: did.routines, excluded: did.excluded, rows: did.rows, off: did.off, double: did.double };
+      const changed = did.rows > 0 || did.excluded > 0;
+      if (!changed || msg.dryRun === true) return { status: changed ? 'would edit' : 'nothing to change', ...out, dryRun: msg.dryRun === true, rev: cur._rev || 0 };
+      fs.mkdirSync(BACKUP_DIR, { recursive: true, mode: 0o700 });
+      const bak = path.join(BACKUP_DIR, `state-${u.id}-${Date.now()}.json`);
+      fs.writeFileSync(bak, JSON.stringify(cur), { mode: 0o600, flag: 'wx' });
+      for (const k of ['routines', 'customEx']) if (Array.isArray(next[k])) next[k] = ctx.records(next[k]);
+      // A write that did not happen needs no rollback copy; the sidecar retries every poll, so keeping
+      // them would pile up full copies of the profile.
+      let done;
+      try { done = ctx.commitState(u.id, cur, next, { overRead: true, stamped: false }); }
+      finally { if (done?.status !== 200) fs.rmSync(bak, { force: true }); }
+      if (done.status !== 200) return { error: 'write refused', status: done.status, body: done.body };
+      audit(CLI_REQ, 'token.write', { user: u, msg: `house progression ${msg.id}: ${did.rows} rows, ${did.excluded} routines excluded` });
       return { status: 'edited', ...out, backup: path.basename(bak), rev: done.body.rev };
     }
     case 'house.live': {

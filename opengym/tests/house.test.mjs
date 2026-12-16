@@ -6,8 +6,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { readPlan, mergeInto, applyEdit, cleanRow, alreadyThere } from '../rootfs/og/plan-merge.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readPlan, mergeInto, applyEdit, applyProgression, cleanRow, alreadyThere } from '../rootfs/og/plan-merge.mjs';
 import { readManifest, readEdit, findUser, liveStep, localToday, statsEvent, GONE_MS, LIVE_REFRESH_MS } from '../rootfs/og/house.mjs';
 import { houseFromOptions } from '../rootfs/og/prepare.mjs';
 
@@ -282,7 +284,7 @@ test('edit: a profile in lb aborts, and a dry look is the caller\'s job (applyEd
 
 test('edit: the manifest field is read strictly', () => {
   const ok = readEdit({ id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'fay-week1.json', week: 'replace' });
-  assert.deepEqual(ok, { id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'fay-week1.json', weekReplace: true });
+  assert.deepEqual(ok, { id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'fay-week1.json', weekReplace: true, progression: null });
   for (const bad of [null, [], { id: 'A' }, { id: 'x' }, { id: 'ok-id' }, { id: 'ok-id', rename: [] }, { id: 'ok-id', rename: { a: '' } },
     { id: 'ok-id', rename: { a: 'b\n' } }, { id: 'ok-id', rename: { a: 'x'.repeat(81) } }, { id: 'ok-id', plan: '../x.json' },
     { id: 'ok-id', rename: { a: 'b' }, week: 'replace' }, { id: 'ok-id', rename: { a: 'b' }, week: 'set' },
@@ -322,4 +324,143 @@ test('edit: week replace on a plan already there keeps the week\'s other keys', 
   const S = { unit: 'kg', routines: [{ id: 'x1', name: 'T · Warm-up', ex: [] }, { id: 'x2', name: 'T · Full Body', ex: [] }], week: { 3: ['x1'], note: 'kept' } };
   applyEdit(S, { plan: readPlan(PLAN), weekReplace: true });
   assert.deepEqual(S.week, { 0: ['x1', 'x2'], 2: ['x2'], note: 'kept' });
+});
+
+// ---- progression-only edit (app 0.2.7, 16 Dec 2026) ----
+const RULES = () => {
+  const p = JSON.parse(JSON.stringify(PLAN));
+  p.routines[0].ex[0].prog = 'off';
+  Object.assign(p.routines[1].ex[0], { prog: 'double', repsMin: 12, reps: 14, inc: 2 });
+  for (const i of [1, 2, 3]) p.routines[1].ex[i].prog = 'off';
+  return p;
+};
+const BARE = () => { // the same plan as it was loaded before it had rules
+  const p = RULES();
+  delete p.routines[0].excludeFromProgression;
+  for (const r of p.routines) for (const e of r.ex) { if (e.prog === 'double') e.reps = e.repsMin; for (const k of ['prog', 'repsMin', 'inc']) delete e[k]; }
+  return p;
+};
+const profile = () => {
+  const S = { unit: 'kg', routines: [{ id: 'mine', name: 'My own', ex: [{ id: '0009', sets: 1, reps: 5 }] }], workouts: [{ id: 'w1', d: '2026-12-01' }] };
+  mergeInto(S, readPlan(BARE()), { id: ids, now: 5 });
+  return S;
+};
+
+test('progression: only the rules change, on the routines already there', () => {
+  const S = profile(), before = JSON.parse(JSON.stringify(S));
+  const did = applyProgression(S, readPlan(RULES()));
+  assert.deepEqual(did, { mismatch: [], routines: 2, excluded: 1, rows: 5, off: 4, double: 1 });
+  const fb = S.routines.find(r => r.name === 'T · Full Body');
+  assert.equal(fb.excludeFromProgression, undefined);
+  assert.deepEqual([fb.ex[0].prog, fb.ex[0].repsMin, fb.ex[0].reps, fb.ex[0].inc], ['double', 12, 14, 2]);
+  assert.equal(fb.ex[1].reps, 16);                                // an off row keeps its reps
+  // Take the rules off again: everything else must be byte for byte what it was.
+  const back = JSON.parse(JSON.stringify(S));
+  back.routines.forEach(r => { delete r.excludeFromProgression; r.ex.forEach(e => { if (e.prog === 'double') e.reps = e.repsMin; for (const k of ['prog', 'repsMin', 'inc']) delete e[k]; }); });
+  assert.deepEqual(back, before);
+  const again = applyProgression(S, readPlan(RULES()));           // a second run changes nothing
+  assert.deepEqual([again.mismatch, again.rows, again.excluded, again.off, again.double], [[], 0, 0, 4, 1]);
+});
+
+test('progression: a routine the person edited is a mismatch, never a guess', () => {
+  const full = S => S.routines.find(r => r.name === 'T · Full Body');
+  for (const [change, want] of [
+    [S => { full(S).name = 'Renamed'; }, /not in the profile/],
+    [S => { S.routines.push({ ...full(S), id: 'copy' }); }, /more than once/],
+    [S => { full(S).ex.pop(); }, /3 rows in the profile, 4 in the plan/],
+    [S => { full(S).ex.reverse(); }, /row 1 is another exercise/],
+    [S => { S.customEx = []; }, /row 2 is another exercise/],
+    [S => { full(S).ex[0].reps = 9; }, /row 1 has other reps/],
+    [S => { full(S).ex[0].side = true; }, /row 1 is counted another way/],
+    [S => { full(S).ex[0].mode = 'time'; }, /row 1 is counted another way/],
+  ]) {
+    const S = profile(); change(S);
+    const did = applyProgression(S, readPlan(RULES()));
+    assert.ok(did.mismatch.some(m => want.test(m)), `${want}: ${did.mismatch}`);
+  }
+  const bad = RULES(); bad.routines[1].ex[0].inc = 0;
+  assert.match(applyProgression(profile(), readPlan(bad)).mismatch[0], /no valid range/);
+  const other = RULES(); other.routines[1].ex[0].prog = 'linear';
+  assert.match(applyProgression(profile(), readPlan(other)).mismatch[0], /can't set/);
+  assert.equal(applyProgression({ ...profile(), unit: 'lb' }, readPlan(RULES())).unit, true);
+});
+
+test('progression: the manifest field stands alone and names a plain file', () => {
+  assert.deepEqual(readEdit({ id: 'prog-1', progression: 'a-plan.json' }), { id: 'prog-1', rename: {}, plan: null, weekReplace: false, progression: 'a-plan.json' });
+  assert.ok(readEdit({ id: 'prog-1', progression: '../a.json' }).error);
+  assert.ok(readEdit({ id: 'prog-1', progression: 'a-plan.json', rename: { a: 'b' } }).error);
+  assert.ok(readEdit({ id: 'prog-1', progression: 'a-plan.json', plan: 'b-plan.json' }).error);
+});
+
+test('progression: step and reps must be real, sane numbers', () => {
+  for (const [k, v] of [['inc', '2.5'], ['inc', [5]], ['inc', 1e300], ['inc', NaN], ['reps', 5000], ['reps', '14']]) {
+    const p = RULES(); p.routines[1].ex[0][k] = v;
+    assert.match(applyProgression(profile(), readPlan(p)).mismatch[0], /no valid range/, `${k}=${v}`);
+  }
+});
+
+test('progression: real plan files whose every row states a rule land on a profile loaded before', { skip: !process.env.OG_PLANS }, () => {
+  const dir = process.env.OG_PLANS;
+  let checked = 0;
+  for (const f of fs.readdirSync(dir, { recursive: true }).filter(x => /-plan\.json$/.test(x))) {
+    const plan = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+    const all = plan.routines.flatMap(r => r.ex);
+    if (!all.every(e => e.prog === 'off' || e.prog === 'double')) continue;
+    const old = JSON.parse(JSON.stringify(plan));
+    for (const r of old.routines) { delete r.excludeFromProgression; for (const e of r.ex) { if (e.prog === 'double') e.reps = e.repsMin; for (const k of ['prog', 'repsMin', 'inc']) delete e[k]; } }
+    const S = { unit: 'kg' };
+    mergeInto(S, readPlan(old), { id: ids });
+    const count = p => all.filter(e => e.prog === p).length;
+    assert.deepEqual(applyProgression(S, readPlan(plan)), { mismatch: [], routines: plan.routines.length,
+      excluded: plan.routines.filter(r => r.excludeFromProgression).length, rows: all.length, off: count('off'), double: count('double') }, f);
+    checked++;
+  }
+  assert.ok(checked >= 1);
+});
+
+test('progression: the command backs up, writes once, and writes nothing on a dry run, mismatch or refused write', async () => {
+  // house-cmds.mjs imports two openGym modules by absolute path and has fixed folders: run a copy
+  // with those pointed at a scratch folder.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-prog-'));
+  try {
+    const og = path.join(path.dirname(fileURLToPath(import.meta.url)), '../rootfs/og');
+    const src = fs.readFileSync(path.join(og, 'house-cmds.mjs'), 'utf8')
+      .replace("'/app/trainers/projections.js'", "'./stub.mjs'").replace("'/app/integrations/events.js'", "'./stub.mjs'")
+      .replace("'/config/plans'", JSON.stringify(path.join(dir, 'plans'))).replace("'/data/opengym/house/backups'", JSON.stringify(path.join(dir, 'bk')));
+    assert.ok(!/'\/(app|config|data)\//.test(src.slice(src.indexOf('import crypto'))), 'every fixed path replaced');
+    fs.writeFileSync(path.join(dir, 'house-cmds.mjs'), src);
+    fs.writeFileSync(path.join(dir, 'stub.mjs'), 'export const streakWeeks = () => 0, workoutPayload = () => ({ totals: {} });');
+    fs.copyFileSync(path.join(og, 'plan-merge.mjs'), path.join(dir, 'plan-merge.mjs'));
+    fs.mkdirSync(path.join(dir, 'plans'));
+    fs.writeFileSync(path.join(dir, 'plans', 'a-plan.json'), JSON.stringify(RULES()));
+    const { handle } = await import(pathToFileURL(path.join(dir, 'house-cmds.mjs')).href);
+    let S = profile(), commits = 0, answer = 200;
+    const first = JSON.stringify(S);
+    const copies = () => (fs.existsSync(path.join(dir, 'bk')) ? fs.readdirSync(path.join(dir, 'bk')) : []);
+    const ctx = { db: { users: [{ id: 'u1' }] }, isOwner: () => true, audit() {}, CLI_REQ: {}, UNREADABLE: Symbol('x'), records: v => v,
+      readStateStrict: () => S, commitState: (_u, _c, next) => {
+        commits++;
+        assert.equal(copies().length, 1, 'the copy is there before the write');
+        if (answer === 'throw') throw new Error('disk full');
+        if (answer === 200) S = next;
+        return { status: answer, body: { rev: 1 } };
+      } };
+    const msg = { cmd: 'house.progression', uid: 'u1', id: 'rules-1', file: 'a-plan.json' };
+    assert.equal((await handle({ ...msg, dryRun: true }, ctx)).status, 'would edit');
+    assert.equal((await handle({ ...msg, file: '../a-plan.json' }, ctx)).error, 'bad file name');
+    assert.equal((await handle({ ...msg, uid: 'nobody' }, ctx)).error, 'no such profile');
+    const good = S; S = { ...good, routines: good.routines.slice(0, 2) };
+    assert.equal((await handle(msg, ctx)).code, 'mismatch');
+    S = good;
+    assert.equal(commits, 0); assert.deepEqual(copies(), []); assert.equal(JSON.stringify(S), first);
+    answer = 409; assert.equal((await handle(msg, ctx)).error, 'write refused');
+    answer = 'throw'; await assert.rejects(handle(msg, ctx), /disk full/);
+    assert.deepEqual(copies(), []); assert.equal(JSON.stringify(S), first);   // no copies pile up
+    answer = 200; commits = 0;
+    const done = await handle(msg, ctx);
+    assert.deepEqual([done.status, done.rows, done.excluded, commits], ['edited', 5, 1, 1]);
+    assert.equal(fs.readFileSync(path.join(dir, 'bk', done.backup), 'utf8'), first);
+    assert.equal((await handle(msg, ctx)).status, 'nothing to change');
+    assert.equal(commits, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

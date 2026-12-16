@@ -41,7 +41,8 @@ export function fakeAdb(tvs, { pngFor } = {}) {
       if (m[2] === 'hdmi_control_enabled' && t.onCecPut) t.onCecPut(m[3]);
       return r('');
     }
-    if (cmd.includes('KEYCODE_SLEEP') && t.sleepTo) t.screen = t.sleepTo;
+    // sleepTo may be a list: each SLEEP takes the next screen (a TV that first goes to its screensaver).
+    if (cmd.includes('KEYCODE_SLEEP') && t.sleepTo) t.screen = Array.isArray(t.sleepTo) ? (t.sleepTo.length > 1 ? t.sleepTo.shift() : t.sleepTo[0]) : t.sleepTo;
     if (cmd.includes('KEYCODE_WAKEUP') && t.wakeTo) t.screen = t.wakeTo;
     if ((m = /^pm list packages -s '(.+)'$/.exec(cmd))) return r((t.system || []).filter((p) => p.startsWith(m[1])).map((p) => `package:${p}`).join('\n'));
     if ((m = /^pm list packages '(.+)'$/.exec(cmd))) return r((t.packages || []).filter((p) => p.startsWith(m[1])).map((p) => `package:${p}`).join('\n'));

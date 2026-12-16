@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
   keyName, checkKey, inUse, hostProblem, normaliseTvs, neverTouch, parseNeverList, confirmProblem,
-  okProblem, settingProblem, tvPathProblem, apkUrlProblem, textProblem, shq, parseLan, NAV_KEYS,
+  okProblem, asleepInputProblem, settingProblem, tvPathProblem, apkUrlProblem, textProblem, shq, parseLan, NAV_KEYS,
 } from '../rootfs/tvc/policy.mjs';
 import { parseState } from '../rootfs/tvc/parse.mjs';
 import { FIX, lan, tsip } from './fakeadb.mjs';
@@ -208,4 +208,16 @@ test('F2-r2: okProblem reads focused window, focused app, screensaver home and r
   assert.match(okProblem(base, P, { now, lastLaunchAt: now - 4000 }), /5 s/);
   assert.equal(okProblem(base, P, { now, lastLaunchAt: now - 6000 }), null);
   assert.match(okProblem({ ...base, reachable: false }, P, { now }), /could not be read/);
+});
+
+test('0.1.2: a guarded TV in its screensaver takes one plain SLEEP and nothing else', () => {
+  const dream = parseState(FIX('state-dreaming.txt'));
+  const asleep = parseState(FIX('state-asleep-paused.txt'));
+  assert.equal(dream.screen, 'Dreaming'); assert.notEqual(asleep.screen, 'Awake');
+  assert.equal(asleepInputProblem(streamer, dream, { keys: ['SLEEP'] }), null);
+  for (const o of [{ keys: ['SLEEP'], long: true }, { keys: ['SLEEP', 'SLEEP'] }, { keys: ['DPAD_UP'] }, { keys: null }, {}])
+    assert.match(asleepInputProblem(streamer, dream, o) || '', /not awake/, JSON.stringify(o));
+  for (const st of [asleep, { screen: 'Dozing' }, null])
+    assert.match(asleepInputProblem(streamer, st, { keys: ['SLEEP'] }) || '', /not awake/, JSON.stringify(st && st.screen));
+  assert.equal(asleepInputProblem(plain, asleep, { keys: ['DPAD_UP'] }), null, 'only guarded_wake TVs are gated');
 });

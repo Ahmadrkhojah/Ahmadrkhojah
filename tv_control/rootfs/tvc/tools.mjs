@@ -210,7 +210,7 @@ export function createTools(deps) {
   async function guard(tv, serial, force, { input = null, wakeFlow = false } = {}) {
     const st = await readState(tv, serial);
     if (input) {
-      const a1 = asleepInputProblem(tv, st, { wakeFlow }); if (a1) refuse(a1);
+      const a1 = asleepInputProblem(tv, st, { wakeFlow, keys: input.keys || null, long: input.long === true }); if (a1) refuse(a1);
       const a2 = panelProblem(st, panelApps, input); if (a2) refuse(a2);
     }
     const u = inUse(st, idleApps);
@@ -371,7 +371,19 @@ export function createTools(deps) {
       const r = await sh(tv, serial, cmd, { timeoutMs: 5000 + repeat * 1500 });
       if (r.code !== 0) return fail(`${tv.id}: input failed: ${redact(r.out).slice(0, 200)}`);
       let extra = '';
-      if (k === 'SLEEP' && cecPending[tv.id]) { await sleep(2000); extra = await restoreCecIfAsleep(tv, serial); }
+      if (k === 'SLEEP' && a.long !== true) {
+        // 0.1.2, a precaution (not yet seen on a TV): if the screensaver is up 2 s after SLEEP, one more SLEEP
+        // finishes the job. A SLEEP is never a wake key, so it cannot switch anything on.
+        await sleep(2000);
+        const s2 = await readState(tv, serial);
+        if (s2.screen === 'Dreaming' && (a.force === true || !inUse(s2, idleApps).inUse)) {
+          audit({ tool: 'key', tv: tv.id, args: { key: 'SLEEP', followup: true, screen_before: 'Dreaming' } });
+          const r2 = await sh(tv, serial, `input keyevent ${KEYS.SLEEP}`, { timeoutMs: 5000 });
+          await sleep(1500);
+          extra = r2.code === 0 ? ' Screensaver came up, SLEEP sent once more.' : ` Screensaver came up; the second SLEEP failed: ${redact(r2.out).slice(0, 120)}`;
+        }
+        if (cecPending[tv.id]) extra += await restoreCecIfAsleep(tv, serial);
+      }
       return ok(`${tv.id}: ${k}${a.long === true ? ' (long)' : ''}${repeat > 1 ? ` x${repeat}` : ''} sent.${extra}`);
     });
   };

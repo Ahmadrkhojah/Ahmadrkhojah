@@ -61,7 +61,7 @@ paused or an app other than an idle app is in front; or the state can't be read)
 and the key sequences of `frame_test`, `webview_trace`, `perfetto_trace`.
 
 Never, not even with force: any input (key, text, launch, key sequence) to a `guarded_wake` TV that is not awake,
-except WAKEUP with `wake: true`; OK/ENTER/long press/text while a `panel_apps` app is in front (or is the home app
+except WAKEUP with `wake: true` and one plain SLEEP while the screen reads Dreaming (screensaver); OK/ENTER/long press/text while a `panel_apps` app is in front (or is the home app
 under the screensaver, or within 5 s of a launch); OK/ENTER or a long press with `repeat` above 1; anything but DPAD
 moves and BACK in a key sequence (`frame_test`, `webview_trace`, `perfetto_trace`; open a screen with one `key` OK
 first, then walk it); HOME on a `no_home`
@@ -89,6 +89,9 @@ Long work runs as a job (frame_test, webview_trace, perfetto_trace, install_apk)
 `guarded_wake`: `key WAKEUP wake: true` reads `hdmi_control_enabled`, sets it to 0, reads it back (stops if it isn't
 0), then wakes the TV. CEC stays off until SLEEP is sent through this app (or the app sees the TV asleep, every
 5 minutes); then the old value is put back. Pending restores survive restarts (`/data/tvc-state`).
+After any plain SLEEP the app reads the screen again 2 s later; if the screensaver is up it sends SLEEP once more
+(audited as a follow-up). With CEC on, a SLEEP may also send CEC Standby and switch the TV set and receiver off: that
+is a switch-off, never a wake.
 
 ## Measuring
 - `frame_test`: `dumpsys gfxinfo <process> reset`, the key sequence, `dumpsys gfxinfo`: frames, janky, p50/p90/p99,

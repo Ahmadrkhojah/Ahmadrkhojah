@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (16 Dec 2026, same session)
+- A TV with the guarded wake rule that sat in its screensaver refused every key, SLEEP included, so it could not be
+  put to sleep (the Streamer went into Aerial Views a few minutes after a SLEEP). One plain SLEEP is now let through
+  while the screen reads Dreaming; every other key, and a long SLEEP, is still refused there.
+- After SLEEP the app reads the screen again 2 s later; if it reads Dreaming it sends SLEEP once more, then puts
+  HDMI-CEC back as before. The second SLEEP is audited as a follow-up, skipped if the TV now reads in use (unless
+  force), and its failure is reported. Panel refusal text now names SLEEP (allowed there since 0.1.0; it never reaches the app).
+
 ## 0.1.1 (16 Dec 2026, from the first live session on the Streamer)
 - Key rate limit: a sequence spaced 1000 ms or more (frame_test, webview_trace, perfetto_trace at the default
   1200 ms) was always refused ("max 10 a second") because the free-slot check went below zero. Now never below 0.

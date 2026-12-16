@@ -471,3 +471,28 @@ test('0.1.1: an app with two TV launcher entries opens at its first one; a panel
   assert.match(txt(await t2.call('launch', { tv: 'haier', package: 'io.example.panel' })), /no TV launcher activity/);
   assert.match(txt(await t2.call('launch', { tv: 'haier', package: 'io.example.panel', activity: '.ControlCenter', force: true })), /launcher activity/);
 });
+
+test('0.1.2: SLEEP goes through while the guarded TV shows its screensaver; other keys still do not', async () => {
+  const { tools, fa } = setup({ [S]: { screen: 'state-dreaming.txt' } });
+  const up = await tools.call('key', { tv: 'streamer', key: 'DPAD_UP', force: true });
+  assert.equal(up.isError, true); assert.match(txt(up), /not awake/);
+  const lp = await tools.call('key', { tv: 'streamer', key: 'SLEEP', long: true, force: true });
+  assert.equal(lp.isError, true, 'a long SLEEP is not the plain SLEEP that is let through');
+  assert.match(txt(lp), /without long press/);
+  assert.ok(!fa.shells(S).some((c) => c.includes('KEYCODE_SLEEP')), 'nothing sent while refused');
+  const s = await tools.call('key', { tv: 'streamer', key: 'SLEEP', force: true });
+  assert.equal(s.isError, false, txt(s));
+  assert.equal(fa.shells(S).filter((c) => c === 'input keyevent KEYCODE_SLEEP').length, 1, 'one SLEEP when it went to sleep');
+});
+
+test('0.1.2: a SLEEP that lands in the screensaver is sent once more, then CEC is restored', async () => {
+  const { tools, fa } = setup({ [S]: { sleepTo: ['state-dreaming.txt', 'state-asleep-paused.txt'] } });
+  const w = await tools.call('key', { tv: 'streamer', key: 'WAKEUP', wake: true });
+  assert.equal(w.isError, false, txt(w));
+  const s = await tools.call('key', { tv: 'streamer', key: 'SLEEP', force: true });
+  assert.equal(s.isError, false, txt(s));
+  assert.match(txt(s), /SLEEP sent once more/); assert.match(txt(s), /HDMI-CEC back to 1/);
+  const sh = fa.shells(S);
+  assert.equal(sh.filter((c) => c === 'input keyevent KEYCODE_SLEEP').length, 2);
+  assert.ok(sh.lastIndexOf('settings put global hdmi_control_enabled 1') > sh.lastIndexOf('input keyevent KEYCODE_SLEEP'), 'CEC back after the second SLEEP');
+});

@@ -106,9 +106,12 @@ export function inUse(state, idleApps = DEFAULT_IDLE_APPS) {
  * sequence can wake it with HDMI-CEC on, which turns other devices on), not even with force. The only way
  * in is WAKEUP with wake: true, which goes through the CEC guard.
  */
-export function asleepInputProblem(tv, state, { wakeFlow = false } = {}) {
+export function asleepInputProblem(tv, state, { wakeFlow = false, keys = null, long = false } = {}) {
   if (!(tv.rules || []).includes('guarded_wake') || wakeFlow) return null;
   if (state && state.screen === 'Awake') return null;
+  // 0.1.2 (live test 16 Dec 2026): one plain SLEEP while the screensaver runs can only put the TV to sleep, never
+  // wake anything, so it is let through (the Streamer went from SLEEP to Asleep and later into its screensaver).
+  if (state && state.screen === 'Dreaming' && !long && Array.isArray(keys) && keys.length === 1 && keys[0] === 'SLEEP') return null;
   return `${tv.id} is not awake (${state?.screen || 'unknown'}): nothing is sent to it, not even with force. Wake it first with key WAKEUP and wake: true.`;
 }
 
@@ -147,7 +150,7 @@ export function panelProblem(state, panelApps, { kind = 'key', keys = [], long =
     return null;
   }
   if (!isPanel(fg, panelApps)) return null;
-  const why = `${fg} (a house panel app) is in front: TV Control never presses OK, ENTER, a long press or text there (only DPAD moves and BACK), not even with force.`;
+  const why = `${fg} (a house panel app) is in front: TV Control never presses OK, ENTER, a long press or text there (only DPAD moves, BACK and SLEEP; SLEEP never reaches an app), not even with force.`;
   if (kind === 'text' || long) return why;
   if (keys.some((k) => !PANEL_SAFE_KEYS.includes(k))) return why;
   return null;

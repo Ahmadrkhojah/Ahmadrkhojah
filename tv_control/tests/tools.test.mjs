@@ -447,3 +447,27 @@ test('L1/L2: text gets the fresh OK check; NUMPAD_ENTER is an OK key', async () 
   assert.equal((await t4.call('key', { tv: 'haier', key: 'NUMPAD_ENTER' })).isError, false);
   assert.ok(f4.shells(H).includes('input keyevent KEYCODE_NUMPAD_ENTER'));
 });
+
+test('0.1.1: a sequence spaced 1000 ms or more is not refused on an idle TV (live test 16 Dec 2026)', async () => {
+  const { tools } = setup({ [H]: { state: 'device' } });
+  const r = await tools.call('frame_test', { tv: 'haier', process: 'com.example.home', keys: Array(3).fill('DPAD_LEFT'), interval_ms: 1200 }, { deadline: Date.now() + 25_000 });
+  assert.equal(r.isError, false, txt(r));
+  // the next key right after it is still refused: the three keys hold the TV for 3 x 1200 ms
+  assert.match(txt(await tools.call('key', { tv: 'haier', key: 'BACK' })), /Too many keys|wait/);
+  // review F3: the default spacing (no interval_ms) is the path the live bug hit
+  const { tools: t2 } = setup({ [H]: { state: 'device' } });
+  const d = await t2.call('frame_test', { tv: 'haier', process: 'com.example.home', keys: ['DPAD_LEFT', 'DPAD_RIGHT'] }, { deadline: Date.now() + 25_000 });
+  assert.equal(d.isError, false, txt(d));
+});
+
+test('0.1.1: an app with two TV launcher entries opens at its first one; a panel app still takes no activity', async () => {
+  const two = ['io.example.panel/.MainActivity', 'io.example.panel/.ControlCenter'];
+  const { tools, fa } = setup({ [H]: { state: 'device', resolve: 'android/com.android.internal.app.ResolverActivity', launchers: two } });
+  const r = await tools.call('launch', { tv: 'haier', package: 'io.example.panel' });
+  assert.equal(r.isError, false, txt(r));
+  assert.ok(fa.shells(H).some((c) => c.includes("am start -W -n 'io.example.panel/.MainActivity'")), fa.shells(H).join('\n'));
+  // another package's launcher in the list is never taken
+  const { tools: t2 } = setup({ [H]: { state: 'device', resolve: 'No activity found', launchers: ['com.other/.Main'] } });
+  assert.match(txt(await t2.call('launch', { tv: 'haier', package: 'io.example.panel' })), /no TV launcher activity/);
+  assert.match(txt(await t2.call('launch', { tv: 'haier', package: 'io.example.panel', activity: '.ControlCenter', force: true })), /launcher activity/);
+});

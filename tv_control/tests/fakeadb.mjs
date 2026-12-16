@@ -52,6 +52,13 @@ export function fakeAdb(tvs, { pngFor } = {}) {
     if (cmd.startsWith('getprop ro.build.version.sdk')) return r(`${t.sdk || 34}\n`);
     if (cmd.startsWith('pidof')) return r(t.pid ? `${t.pid}\n` : '', t.pid ? 0 : 1);
     if (cmd.startsWith('grep -c')) return r(t.devtools ? '1\n' : '0\n');
+    if (cmd.startsWith('cmd package resolve-activity')) return r(`${t.resolve ?? 'No activity found'}\n`);
+    if (cmd.startsWith('cmd package query-activities')) {
+      // 0.1.1 review F1: the real --brief layout (header, Activity #N, priority line, indented component)
+      const pk = (cmd.match(/'([^']+)'\s*$/) || [])[1];
+      const ls = (t.launchers || []).filter((c) => c.startsWith(`${pk}/`));
+      return r(`${ls.length} activities found:\n${ls.map((c, i) => `  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=false\n    ${c}`).join('\n')}\n`);
+    }
     return r('');
   };
   const adb = new Adb({ run, checkServer: async () => true });

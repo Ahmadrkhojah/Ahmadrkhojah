@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.1 (16 Dec 2026, from the first live session on the Streamer)
+- Key rate limit: a sequence spaced 1000 ms or more (frame_test, webview_trace, perfetto_trace at the default
+  1200 ms) was always refused ("max 10 a second") because the free-slot check went below zero. Now never below 0.
+- launch: an app with two TV launcher entries (a house panel app with its panel and a control center) resolved to the system
+  chooser and was refused. It now opens the first launcher entry Android lists for that app (manifest order unless an entry sets a priority). A panel app still takes no
+  named activity.
+- A refused key sequence now says how long the earlier keys still hold the TV, not "max 10 a second".
+- Known, not changed: a paused media session with the screen on counts as "in use" (kept on purpose: someone may
+  have paused to come back); `perfetto_trace` saves the trace but says trace_processor does not run here (to check
+  on the Pi: the pinned binary may need glibc on Alpine); `webview_trace` reports 0 presented frames from
+  PipelineReporter on the WebView (main-thread timings are right; use frame_test for frame counts).
+
 ## 0.1.0 (15 Dec 2026)
 - First version. MCP gateway on the Supervisor network (token from discovery, 404 otherwise, event-stream
   keep-alive every 2 s, 27 s deadline, jobs for long work).

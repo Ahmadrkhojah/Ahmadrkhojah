@@ -140,10 +140,15 @@ export function createTools(deps) {
   function rateOk(tv, n, spacingMs = 100, now = Date.now()) {
     const start = Math.max(now, nextFree.get(tv.id) || 0);
     // Refused when the next free slot is past the 10th slot of the coming second (robust to a few ms between calls).
-    if (start - now > 1000 - Math.max(100, spacingMs)) return false;
+    // 0.1.1 (live test 16 Dec 2026): never below 0, or every sequence spaced 1000 ms or more was refused even on a
+    // TV that had had no key for minutes (1000 - 1200 < 0 = start - now).
+    if (start - now > Math.max(0, 1000 - Math.max(100, spacingMs))) return false;
     nextFree.set(tv.id, start + n * Math.max(100, spacingMs));
     return true;
   }
+
+  // 0.1.1 review F4: how long until the TV's reserved key time has passed, for the refusal text
+  function keyWait(tv, now = Date.now()) { return Math.max(1, Math.ceil(((nextFree.get(tv.id) || now) - now) / 1000)); }
 
   // ---------------------------------------------------------------- TV access
   const byId = new Map(tvs.map((t) => [t.id, t]));
@@ -399,9 +404,18 @@ export function createTools(deps) {
       else {
         const r = await sh(tv, serial, `cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER ${shq(a.package)} | tail -n 1`);
         const line = r.out.trim().split('\n').pop() || '';
-        const m = /^([A-Za-z][\w.]*)\/([\w.$]+)$/.exec(line);
+        let m = /^([A-Za-z][\w.]*)\/([\w.$]+)$/.exec(line);
+        // 0.1.1 (live test 16 Dec 2026): an app with two TV launcher entries (a house panel app: its panel and its control
+        // center) resolves to the system chooser. Then the first launcher entry Android lists for that same app is used
+        // (manifest order unless an entry sets a priority); the caller still names no activity, so the panel-app rule
+        // (launcher only) holds.
+        if (!m || m[1] !== a.package) {
+          const q = await sh(tv, serial, `cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER ${shq(a.package)}`);
+          const first = q.out.split('\n').map((x) => x.trim()).find((x) => { const k = /^([A-Za-z][\w.]*)\/([\w.$]+)$/.exec(x); return k && k[1] === a.package; });
+          m = first ? /^([A-Za-z][\w.]*)\/([\w.$]+)$/.exec(first) : null;
+        }
         if (!m || m[1] !== a.package) refuse(`${a.package} has no TV launcher activity on ${tv.id} (or is not installed). Give activity.`);
-        comp = line;
+        comp = m[0];
       }
       audit({ tool: 'launch', tv: tv.id, args: { component: comp, force: a.force === true } });
       // -W waits until the activity is shown; OK is refused for 5 s from the start and again from the end.
@@ -593,7 +607,7 @@ export function createTools(deps) {
       const serial = await ready(tv);
       if (keys.length) {
         await guard(tv, serial, a.force, { input: { kind: 'key', keys } });
-        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id} (max 10 a second). Wait a moment.`);
+        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id}: earlier keys still hold its key time (about ${keyWait(tv)} s more). Wait and try again.`);
       }
       if (keys.length) audit({ tool: 'frame_test', tv: tv.id, args: { process: a.process, keys: keys.length, interval_ms: iv } });
       const script = [`dumpsys gfxinfo ${shq(a.process)} reset >/dev/null 2>&1`, keys.length ? keyScript(keys, iv) : '',
@@ -617,7 +631,7 @@ export function createTools(deps) {
       const serial = await ready(tv);
       if (keys.length) {
         await guard(tv, serial, a.force, { input: { kind: 'key', keys } });
-        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id} (max 10 a second). Wait a moment.`);
+        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id}: earlier keys still hold its key time (about ${keyWait(tv)} s more). Wait and try again.`);
       }
       const pid = (await sh(tv, serial, `pidof ${shq(pkg)}`)).out.trim().split(/\s+/)[0];
       if (!/^\d+$/.test(pid || '')) return fail(`${tv.id}: ${pkg} is not running. Open it first (launch), then trace.`);
@@ -660,7 +674,7 @@ export function createTools(deps) {
       const serial = await ready(tv);
       if (keys.length) {
         await guard(tv, serial, a.force, { input: { kind: 'key', keys } });
-        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id} (max 10 a second). Wait a moment.`);
+        if (!rateOk(tv, keys.length, iv)) refuse(`Too many keys for ${tv.id}: earlier keys still hold its key time (about ${keyWait(tv)} s more). Wait and try again.`);
       }
       const sdk = Number((await sh(tv, serial, 'getprop ro.build.version.sdk')).out.trim());
       if (!(sdk >= 30)) return fail(`${tv.id}: Android SDK ${sdk || '?'}; Perfetto tracing here needs Android 11 (SDK 30) or newer.`);

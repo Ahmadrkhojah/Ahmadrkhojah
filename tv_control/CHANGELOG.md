@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.4 (22 Dec 2026)
+- logcat: new option `buffer` (main, crash, events, system; nothing else). `buffer: crash` shows app crashes after the
+  main log has rolled over (about 15 seconds on one TV). Without `buffer` the command is the same as before (the TV's own
+  mix of main, system and crash). With `buffer: events` the default priority is I, because that log has almost no W lines.
+- The version in the start log and in the MCP banner now comes from config.yaml while the image is built (they said
+  0.1.0 in every version until now). The build stops if it doesn't match the version Supervisor is building.
+- Known, not changed: Supervisor ignores this app's `build.yaml` base image (see the note there), so the app is built on
+  Home Assistant's own base image, not on plain Alpine 3.23.
+- Includes 0.1.3, which was reviewed but never published.
+
+## 0.1.3 (16 Dec 2026, Cloud Code Session)
+- A Streamer asleep with its house panel app in front could not be woken: WAKEUP was refused by the panel rule, and every
+  other key by the guarded-wake rule. WAKEUP is now allowed with a panel app in front, like SLEEP: the system's power
+  manager handles it and it never reaches the app. The guarded-wake rule still asks for `wake: true` and still turns
+  HDMI-CEC off first. OK, ENTER, long presses and text stay refused there.
+
 ## 0.1.2 (16 Dec 2026, same session)
 - A TV with the guarded wake rule that sat in its screensaver refused every key, SLEEP included, so it could not be
   put to sleep (the Streamer went into Aerial Views a few minutes after a SLEEP). One plain SLEEP is now let through

@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
 import crypto from 'node:crypto';
-import { createServer, SERVER_INSTRUCTIONS } from '../rootfs/tvc/gateway.mjs';
+import { createServer, SERVER_INSTRUCTIONS, VERSION } from '../rootfs/tvc/gateway.mjs';
 import { TOOL_DEFS } from '../rootfs/tvc/tools.mjs';
 import { startRelay, socksConnect } from '../rootfs/tvc/relay.mjs';
 
@@ -42,7 +42,7 @@ test('404 without the token, with a wrong token, on another path, and for GET', 
 
 test('initialize + tools/list: every schema is a plain object schema Home Assistant can convert', async () => {
   const { sid, init } = await session();
-  assert.equal(init.serverInfo.name, 'TV Control'); assert.equal(init.instructions, SERVER_INSTRUCTIONS);
+  assert.deepEqual(init.serverInfo, { name: 'TV Control', version: VERSION }); assert.equal(init.instructions, SERVER_INSTRUCTIONS);
   const r = await post(`/mcp/${tok}`, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { 'mcp-session-id': sid });
   const list = (await r.json()).result.tools;
   assert.equal(list.length, 18);

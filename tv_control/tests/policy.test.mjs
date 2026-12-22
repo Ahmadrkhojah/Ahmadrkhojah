@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {
   keyName, checkKey, inUse, hostProblem, normaliseTvs, neverTouch, parseNeverList, confirmProblem,
   okProblem, asleepInputProblem, settingProblem, tvPathProblem, apkUrlProblem, textProblem, shq, parseLan, NAV_KEYS,
+  PANEL_SAFE_KEYS, panelProblem,
 } from '../rootfs/tvc/policy.mjs';
 import { parseState } from '../rootfs/tvc/parse.mjs';
 import { FIX, lan, tsip } from './fakeadb.mjs';
@@ -220,4 +221,12 @@ test('0.1.2: a guarded TV in its screensaver takes one plain SLEEP and nothing e
   for (const st of [asleep, { screen: 'Dozing' }, null])
     assert.match(asleepInputProblem(streamer, st, { keys: ['SLEEP'] }) || '', /not awake/, JSON.stringify(st && st.screen));
   assert.equal(asleepInputProblem(plain, asleep, { keys: ['DPAD_UP'] }), null, 'only guarded_wake TVs are gated');
+});
+
+test('0.1.3: WAKEUP is a panel-safe key (a system key, never delivered to the app); long WAKEUP and OK are not', () => {
+  const st = { reachable: true, screen: 'Asleep', focus: 'io.example.panel', focusedApp: 'io.example.panel' };
+  assert.ok(PANEL_SAFE_KEYS.includes('WAKEUP'));
+  assert.equal(panelProblem(st, ['io.example.panel'], { kind: 'key', keys: ['WAKEUP'] }), null);
+  assert.match(panelProblem(st, ['io.example.panel'], { kind: 'key', keys: ['WAKEUP'], long: true }) || '', /house panel app/);
+  assert.match(panelProblem(st, ['io.example.panel'], { kind: 'key', keys: ['DPAD_CENTER'] }) || '', /house panel app/);
 });

@@ -39,7 +39,7 @@ Away TVs (in another home): adb → a relay on 127.0.0.1 inside the app → SOCK
 | `own_app_prefix` | Package prefix of your own TV apps: `files` may read/write only their `/sdcard/Android/data/<app>/files`. Empty = only `/data/local/tmp`. |
 | `webview_package` | App whose WebView `webview_trace` reads. |
 | `idle_apps` | Extra packages that count as "not in use" when in front (launchers, screensaver). Built in: the Google TV launchers, Aerial Views, CleanYourTV UI. TV Settings and System UI are not idle. |
-| `panel_apps` | House panel apps: while one is in front only DPAD moves and BACK are sent; never OK/ENTER, a long press, text or another key, not even with force; `launch` opens them only at their launcher activity. A panel app is not idle unless also listed in `idle_apps`. |
+| `panel_apps` | House panel apps: while one is in front only DPAD moves, BACK, SLEEP and WAKEUP are sent (SLEEP and WAKEUP are system keys that never reach the app; a guarded TV still needs `wake: true`); never OK/ENTER, a long press, text or another key, not even with force; `launch` opens them only at their launcher activity. A panel app is not idle unless also listed in `idle_apps`. |
 | `never_disable_extra` | Extra packages that are never disabled, uninstalled or force-stopped (on top of `never-disable.txt`). |
 | `apk_hosts` | Hosts `install_apk` may download from (https only; GitHub only for `/owner/repo/releases/download/`). `http://homeassistant:8123/local/...` is always allowed. |
 | `require_house_key` | Home TVs only with Home Assistant's key present (default true). |
@@ -52,7 +52,7 @@ brightness/blank check, saved path; `inline: true` adds a PNG of at most 320 px 
 `/share/tv-control/shots/latest-<tv>.png` for a Home Assistant `local_file` camera), `ui_dump` (on-screen text,
 best effort: uiautomator fails on animated screens and briefly pauses accessibility services such as the TCL's
 `com.tcl.eva`), `dumpsys` (gfxinfo, gfxinfo_reset, meminfo, window, power, display, media_session,
-package, activity_top), `logcat` (bounded), `settings_get` (allowlist), `files` list/pull, `job_result`.
+package, activity_top), `logcat` (bounded; `buffer` = main, crash, events or system, for example a crash that has rolled out of the main log), `settings_get` (allowlist), `files` list/pull, `job_result`.
 
 Actions are refused while the TV is **in use** (something playing; or the screen is on and either something is
 paused or an app other than an idle app is in front; or the state can't be read), unless `force: true`:

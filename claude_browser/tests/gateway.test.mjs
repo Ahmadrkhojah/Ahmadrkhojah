@@ -27,7 +27,10 @@ const mock = http.createServer((req, res) => {
     else if (m.params.name === 'browser_navigate') {
       const u = m.params.arguments.url;
       const err = (text) => ({ content: [{ type: 'text', text }], isError: true });
-      if (u.includes('slow')) { current = u; result = err('### Error\nTimeoutError: page.goto: Timeout 12000ms exceeded.\nCall log:\n  - navigating'); }
+      const now = '### Error\nTimeoutError: browserBackend.callTool: Timeout 12000ms exceeded.\nCall log:\n  - navigating'; // the real 0.0.88 text
+      if (u.includes('newslow')) { current = u; result = err(now); }
+      else if (u.includes('newhang')) result = err(now);
+      else if (u.includes('slow')) { current = u; result = err('### Error\nTimeoutError: page.goto: Timeout 12000ms exceeded.\nCall log:\n  - navigating'); }
       else if (u.includes('hang')) result = err('### Error\npage.goto: Timeout 12000ms exceeded.'); // never committed: tab keeps old page
       else if (u.includes('dns')) result = err('### Error\npage.goto: net::ERR_NAME_NOT_RESOLVED');
       else if (u.includes('fakeTitle')) result = err('### Error\npage.goto: net::ERR_ABORTED\n### Page\n- Page Title: page.goto: Timeout 1ms exceeded');
@@ -70,6 +73,20 @@ test('slow page: not an error, shows what loaded inside the markers', async () =
   assert.equal(r.isError, false);
   assert.match(text(r), /still loading after 12 s/);
   assert.match(text(r), /<<page-data [0-9a-f]+>>[\s\S]*SAR 99[\s\S]*<<end page-data/);
+});
+
+test('the timeout wording of Playwright MCP 0.0.87 and 0.0.88 counts as a slow page too (0.1.8)', async () => {
+  await nav('https://www.amazon.sa/fast');
+  const r = await nav('https://www.amazon.sa/newslow-product');
+  assert.equal(r.isError, false, text(r));
+  assert.match(text(r), /still loading after 12 s/);
+  assert.match(text(r), /SAR 99/);
+  const h = await nav('https://www.amazon.sa/newhang');
+  assert.equal(h.isError, true);
+  assert.match(text(h), /did not answer within 12 s/);
+  assert.doesNotMatch(text(h), /SAR 99/);
+  // still only the first line of the result, never text further down (a page title can't fake it)
+  assert.equal(g.navTimedOut({ isError: true, content: [{ type: 'text', text: '### Error\npage.goto: net::ERR_ABORTED\n- Page Title: browserBackend.callTool: Timeout 1ms exceeded' }] }), 0);
 });
 
 test('site that never answered: error, old page not passed off as new', async () => {

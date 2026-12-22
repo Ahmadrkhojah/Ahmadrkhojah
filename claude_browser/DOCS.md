@@ -1,7 +1,7 @@
 # Claude Browser
 
 A headless Chromium that belongs to Claude, for reading live public pages (prices, stock).
-Built on Microsoft's Playwright MCP (pinned in `build.yaml`). Vault: `sops/claude-browser.md`.
+Built on Microsoft's Playwright MCP (pinned by tag and digest in the `Dockerfile`). Vault: `sops/claude-browser.md`.
 
 ## How it is reached
 claude.ai → Home Assistant's MCP server (`/api/mcp`, Home Assistant login) → the `mcp`

@@ -138,7 +138,10 @@ export function okProblem(state, panelApps = [], { lastLaunchAt = 0, now = Date.
   }
   return null;
 }
-export const PANEL_SAFE_KEYS = Object.freeze(['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'BACK', 'SLEEP']);
+// 0.1.3 (live test 16 Dec 2026): WAKEUP too. Like SLEEP it is handled by the system's power manager and never reaches
+// the app, and a guarded TV still needs wake: true for it. Without it a Streamer asleep on its panel app could not be
+// woken at all (WAKEUP refused here, every other key refused by the guarded-wake rule).
+export const PANEL_SAFE_KEYS = Object.freeze(['DPAD_UP', 'DPAD_DOWN', 'DPAD_LEFT', 'DPAD_RIGHT', 'BACK', 'SLEEP', 'WAKEUP']);
 export function isPanel(focus, panelApps = []) { return !!focus && panelApps.includes(focus); }
 
 /** Returns null or the reason. kind: 'key' | 'text' | 'launch'. Holds even with force. */
@@ -150,7 +153,7 @@ export function panelProblem(state, panelApps, { kind = 'key', keys = [], long =
     return null;
   }
   if (!isPanel(fg, panelApps)) return null;
-  const why = `${fg} (a house panel app) is in front: TV Control never presses OK, ENTER, a long press or text there (only DPAD moves, BACK and SLEEP; SLEEP never reaches an app), not even with force.`;
+  const why = `${fg} (a house panel app) is in front: TV Control never presses OK, ENTER, a long press or text there (only DPAD moves, BACK, SLEEP and WAKEUP; SLEEP and WAKEUP never reach an app), not even with force.`;
   if (kind === 'text' || long) return why;
   if (keys.some((k) => !PANEL_SAFE_KEYS.includes(k))) return why;
   return null;
@@ -386,7 +389,9 @@ export function familyPushProblem(tv, remotePath, content) {
   return bad.length ? `the file carries private room controls (${bad[0]}); they never go to a family TV` : null;
 }
 
-/** A plain file name for /share/tv-control/files or /share/tmp. */
+/** The log buffers `logcat` may read (0.1.4, TV-1). Fixed words: they go into the command unquoted. Never radio or kernel. */
+export const LOG_BUFFERS = Object.freeze(['main', 'crash', 'events', 'system']);
+/** A plain log tag; then a plain file name for /share/tv-control/files or /share/tmp. */
 export const LOG_TAG = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/;
 export const SHARE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 

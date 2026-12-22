@@ -1,4 +1,7 @@
-# Official Microsoft Playwright MCP image, pinned. Update: see vault sops/claude-browser.md.
+# Official Microsoft Playwright MCP image. The pin that counts is the FROM line in the Dockerfile (tag + digest):
+# Supervisor refuses a digest here (its build_from pattern has no "@") and would then build on its default base image.
+# The tag here must be the Dockerfile's tag (tests/version.test.mjs checks it); tools/upstreams.py in the vault reads it.
+# Update: see vault sops/claude-browser.md.
 build_from:
-  aarch64: mcr.microsoft.com/playwright/mcp:v0.0.87
-  amd64: mcr.microsoft.com/playwright/mcp:v0.0.87
+  aarch64: mcr.microsoft.com/playwright/mcp:v0.0.88
+  amd64: mcr.microsoft.com/playwright/mcp:v0.0.88

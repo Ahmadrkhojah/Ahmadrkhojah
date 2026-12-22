@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   KEYS, KEY_NAMES, NAV_KEYS, keyName, checkKey, inUse, neverTouch, confirmProblem, settingProblem, tvPathProblem,
-  apkUrlProblem, textProblem, familyPushProblem, shq, asleepInputProblem, panelProblem, okProblem, SEQ_KEYS, OK_KEYS, LOG_TAG, PACKAGE, PROCESS, ACTIVITY, SHA256, SHARE_NAME, SETTINGS, DEFAULT_IDLE_APPS,
+  apkUrlProblem, textProblem, familyPushProblem, shq, asleepInputProblem, panelProblem, okProblem, SEQ_KEYS, OK_KEYS, LOG_TAG, LOG_BUFFERS, PACKAGE, PROCESS, ACTIVITY, SHA256, SHARE_NAME, SETTINGS, DEFAULT_IDLE_APPS,
 } from './policy.mjs';
 import { STATE_CMD, parseState, mediaName, parseGfxinfo, gfxLine, parseUiDump, redact } from './parse.mjs';
 import { decodePng, downscale, encodePng, meanLuma } from './png.mjs';
@@ -60,8 +60,9 @@ export const TOOL_DEFS = [
   { name: 'dumpsys', description: 'Read system state: gfxinfo (process needed), gfxinfo_reset (returns the stats, then zeroes them), meminfo, window, power, display, media_session, package (versions; one package or all third-party), activity_top.',
     inputSchema: { type: 'object', properties: { tv: TV, what: { type: 'string', enum: ['gfxinfo', 'gfxinfo_reset', 'meminfo', 'window', 'power', 'display', 'media_session', 'package', 'activity_top'] },
       process: { type: 'string', description: 'Package or package:process (gfxinfo, meminfo, package)' } }, required: ['tv', 'what'] } },
-  { name: 'logcat', description: 'Recent log lines (bounded; secrets-looking values hidden).',
-    inputSchema: { type: 'object', properties: { tv: TV, lines: { type: 'integer', minimum: 1, maximum: 500 }, priority: { type: 'string', enum: ['V', 'D', 'I', 'W', 'E', 'F'] },
+  { name: 'logcat', description: 'Recent log lines (bounded; secrets-looking values hidden). A crashed app: buffer crash.',
+    inputSchema: { type: 'object', properties: { tv: TV, lines: { type: 'integer', minimum: 1, maximum: 500 }, priority: { type: 'string', enum: ['V', 'D', 'I', 'W', 'E', 'F'], description: 'Lowest priority shown (default W; I for buffer events)' },
+      buffer: { type: 'string', enum: LOG_BUFFERS, description: 'Read one log buffer: crash keeps app crashes long after the main one has rolled over. Default: the TV\'s own mix (main, system, crash).' },
       tag: { type: 'string' }, contains: { type: 'string', description: 'Only lines containing this text' } }, required: ['tv'] } },
   { name: 'files', description: 'list / pull / push files on the TV, only under /data/local/tmp and the own apps\' /sdcard/Android/data/<app>/files. Local side: /share/tv-control/files.',
     inputSchema: { type: 'object', properties: { tv: TV, action: { type: 'string', enum: ['list', 'pull', 'push'] }, path: { type: 'string', description: 'TV path' },
@@ -542,12 +543,16 @@ export function createTools(deps) {
     const tv = tvOf(a.tv);
     const lines = a.lines === undefined ? 100 : a.lines;
     if (!Number.isInteger(lines) || lines < 1 || lines > 500) refuse('lines must be 1-500.');
-    const pr = a.priority || 'W';
+    // TV-1 (0.1.4): one buffer from a fixed list, or none (then the command is what it always was). The events buffer
+    // holds almost only priority I lines, so W would show nothing there.
+    if (a.buffer !== undefined && !LOG_BUFFERS.includes(a.buffer)) refuse(`buffer must be ${LOG_BUFFERS.join(', ')}.`);
+    const pr = a.priority || (a.buffer === 'events' ? 'I' : 'W');
     if (!['V', 'D', 'I', 'W', 'E', 'F'].includes(pr)) refuse('priority must be V, D, I, W, E or F.');
     if (a.tag !== undefined && !LOG_TAG.test(String(a.tag))) refuse('tag: starts with a letter or digit; then letters, digits, _ . - only.');
     if (a.contains !== undefined && (typeof a.contains !== 'string' || a.contains.length > 80)) refuse('contains: up to 80 characters.');
     const serial = await ready(tv);
-    const cmd = a.tag ? `logcat -d -t 3000 -s ${shq(`${a.tag}:${pr}`)}` : `logcat -d -t 3000 ${shq(`*:${pr}`)}`;
+    const base = a.buffer ? `logcat -b ${a.buffer} -d -t 3000` : 'logcat -d -t 3000';
+    const cmd = a.tag ? `${base} -s ${shq(`${a.tag}:${pr}`)}` : `${base} ${shq(`*:${pr}`)}`;
     const r = await sh(tv, serial, cmd, { timeoutMs: 15_000, maxBuffer: 16 * 1024 * 1024 });
     let out = r.out.split('\n');
     if (a.contains) { const c = a.contains.toLowerCase(); out = out.filter((l) => l.toLowerCase().includes(c)); }

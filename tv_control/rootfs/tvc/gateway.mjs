@@ -11,9 +11,9 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
+import { VERSION } from './version.mjs';
 
-
-export const VERSION = '0.1.0';
+export { VERSION };
 const DEADLINE_MS = 27_000;
 const KEEPALIVE_MS = 2_000;
 const MAX_BODY = 64 * 1024;

@@ -38,7 +38,13 @@ RUN set -eu; \
       "https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v59.1/${A}/trace_processor_shell" /opt/perfetto/trace_processor_shell "$S"
 
 COPY rootfs/tvc/ /tvc/
-RUN chmod 0755 /tvc && chmod 0644 /tvc/*.mjs /tvc/*.txt && chmod 0755 /tvc/run.sh
+# The version the app reports (start log, MCP serverInfo) comes from config.yaml, here, at build time (0.1.4).
+# BUILD_VERSION is what Supervisor builds for (the same config.yaml); a different number fails the build.
+ARG BUILD_VERSION=""
+COPY config.yaml /tmp/config.yaml
+RUN node /tvc/version.mjs /tmp/config.yaml /tvc/VERSION "${BUILD_VERSION}" && rm /tmp/config.yaml
+RUN chmod 0755 /tvc && chmod 0644 /tvc/*.mjs /tvc/*.txt /tvc/VERSION && chmod 0755 /tvc/run.sh
 
 ENTRYPOINT ["/sbin/tini", "-s", "-g", "--", "/tvc/run.sh"]
-LABEL io.hass.type="addon" io.hass.version="0.1.0"
+# No number typed here: Supervisor passes config.yaml's version (and sets the same labels itself).
+LABEL io.hass.type="addon" io.hass.version="${BUILD_VERSION}"

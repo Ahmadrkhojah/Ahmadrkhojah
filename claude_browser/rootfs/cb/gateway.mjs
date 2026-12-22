@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { hostnameProblem } from './policy.mjs';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 const LISTEN_PORT = Number(process.env.CB_GATEWAY_PORT || 8931);
 const UPSTREAM = process.env.CB_UPSTREAM || 'http://127.0.0.1:8930/mcp';
 const IDLE_MS = Number(process.env.CB_IDLE_MINUTES || 5) * 60_000;
@@ -49,7 +49,7 @@ const SERVER_INSTRUCTIONS = [
   'Home and private addresses are blocked on purpose. One shared browser, one call at a time; the page stays open between calls until 5 idle minutes pass.',
 ].join(' ');
 
-// Tools that may be offered (names from Playwright MCP 0.0.85; unchanged in 0.0.86 and 0.0.87). Everything else is hidden
+// Tools that may be offered (names from Playwright MCP 0.0.85; unchanged up to 0.0.88). Everything else is hidden
 // and refused: file upload, run_code_unsafe, evaluate, storage/cookie access, routes,
 // network tools, PDF/screenshot/trace/video files, resize, etc.
 const ALLOWED_TOOLS = new Set([
@@ -237,7 +237,9 @@ export function navTimedOut(result) {
   if (!result?.isError) return 0;
   // Only the error line Playwright MCP writes first ("### Error\n<message>"); a page title further down can't fake it.
   const first = String(result.content?.[0]?.text || '');
-  const m = /^### Error\n(?:TimeoutError: )?page\.goto: Timeout (\d{1,6})ms exceeded/.exec(first);
+  // Up to 0.0.85 the line named page.goto; 0.0.87 and 0.0.88 say browserBackend.callTool (seen live 22 Dec 2026), so
+  // app 0.1.7 reported every slow page as an error again. Both are accepted (0.1.8).
+  const m = /^### Error\n(?:TimeoutError: )?(?:page\.goto|browserBackend\.callTool): Timeout (\d{1,6})ms exceeded/.exec(first);
   return m ? Number(m[1]) : 0;
 }
 

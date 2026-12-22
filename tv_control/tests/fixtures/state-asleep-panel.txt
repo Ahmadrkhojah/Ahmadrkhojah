@@ -1,0 +1,10 @@
+@@POWER
+  mWakefulness=Asleep
+  Display Power: state=OFF
+@@WINDOW
+  mCurrentFocus=null
+  mFocusedApp=ActivityRecord{77aa01 u0 io.example.panel/.MainActivity t52}
+@@MEDIA
+@@HOME
+com.example.home/com.example.ui.HomeActivity
+@@END

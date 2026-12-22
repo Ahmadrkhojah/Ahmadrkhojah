@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createTools } from '../rootfs/tvc/tools.mjs';
+import { createTools, TOOL_DEFS } from '../rootfs/tvc/tools.mjs';
 import { normaliseTvs, parseNeverList } from '../rootfs/tvc/policy.mjs';
 import { encodePng } from '../rootfs/tvc/png.mjs';
 import { fakeAdb, lan, tsip, tmpDirs } from './fakeadb.mjs';
@@ -426,6 +426,29 @@ test('F14: logcat tag starts with a letter or digit; the filterspec is quoted', 
   assert.ok(fa.shells(H).includes("logcat -d -t 3000 '*:W'"));
 });
 
+test('TV-1: logcat buffer is one of four fixed words; without it the command is unchanged', async () => {
+  const { tools, fa } = setup({ [H]: { state: 'device' } });
+  const def = TOOL_DEFS.find((t) => t.name === 'logcat').inputSchema;
+  assert.deepEqual(def.properties.buffer.enum, ['main', 'crash', 'events', 'system']);
+  assert.ok(!def.required.includes('buffer'));
+  for (const buffer of ['radio', 'kernel', 'all', 'default', 'main,radio', 'CRASH', 'crash ', '', 'crash;reboot', '$(reboot)', '-c', null, 1, ['crash'], { toString: () => 'crash' }]) {
+    const r = await tools.call('logcat', { tv: 'haier', buffer });
+    assert.equal(r.isError, true, JSON.stringify(buffer)); assert.match(txt(r), /buffer must be main, crash, events, system/);
+  }
+  assert.ok(!fa.shells(H).some((c) => c.includes('logcat')), 'a refused buffer never reaches the TV');
+  for (const [args, cmd] of [
+    [{ buffer: 'main' }, "logcat -b main -d -t 3000 '*:W'"],
+    [{ buffer: 'crash' }, "logcat -b crash -d -t 3000 '*:W'"],
+    [{ buffer: 'system', tag: 'ActivityManager', priority: 'E' }, "logcat -b system -d -t 3000 -s 'ActivityManager:E'"],
+    [{ buffer: 'events' }, "logcat -b events -d -t 3000 '*:I'"],
+    [{ buffer: 'events', priority: 'W' }, "logcat -b events -d -t 3000 '*:W'"],
+    [{}, "logcat -d -t 3000 '*:W'"],
+  ]) {
+    await tools.call('logcat', { tv: 'haier', ...args });
+    assert.equal(fa.shells(H).filter((c) => c.includes('logcat')).at(-1), cmd);
+  }
+});
+
 test('F16: keys inside a sequence count for the rate limit', async () => {
   const { tools } = setup({ [H]: { state: 'device' } });
   const r = await tools.call('frame_test', { tv: 'haier', process: 'com.example.home', keys: Array(8).fill('DPAD_DOWN'), interval_ms: 150 }, { deadline: Date.now() + 25_000 });
@@ -495,4 +518,19 @@ test('0.1.2: a SLEEP that lands in the screensaver is sent once more, then CEC i
   const sh = fa.shells(S);
   assert.equal(sh.filter((c) => c === 'input keyevent KEYCODE_SLEEP').length, 2);
   assert.ok(sh.lastIndexOf('settings put global hdmi_control_enabled 1') > sh.lastIndexOf('input keyevent KEYCODE_SLEEP'), 'CEC back after the second SLEEP');
+});
+
+
+test('0.1.3: a guarded TV asleep on its house panel app wakes with WAKEUP wake:true (CEC off first); OK stays refused', async () => {
+  const { tools, fa } = setup({ [S]: { screen: 'state-asleep-panel.txt', wakeTo: 'state-awake-panel.txt' } });
+  const r = await tools.call('key', { tv: 'streamer', key: 'WAKEUP', wake: true });
+  assert.equal(r.isError, false, txt(r));
+  const sh = fa.shells(S).filter((c) => !c.startsWith('echo @@'));
+  const iPut0 = sh.indexOf('settings put global hdmi_control_enabled 0'), iWake = sh.indexOf('input keyevent KEYCODE_WAKEUP');
+  assert.ok(iPut0 >= 0 && iWake > iPut0, `CEC off before wake: ${sh.join(' | ')}`);
+  for (const a of [{ key: 'DPAD_CENTER' }, { key: 'ENTER' }, { key: 'WAKEUP', wake: true, long: true }]) {
+    const no = await tools.call('key', { tv: 'streamer', force: true, ...a });
+    assert.equal(no.isError, true, JSON.stringify(a));
+  }
+  assert.ok(!fa.shells(S).some((c) => /KEYCODE_(DPAD_CENTER|ENTER)/.test(c)), 'no OK reached the panel');
 });

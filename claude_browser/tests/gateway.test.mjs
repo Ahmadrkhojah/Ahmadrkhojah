@@ -13,6 +13,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cbtest-'));
 const tok = crypto.randomBytes(32).toString('hex');
 fs.writeFileSync(path.join(dir, 'token'), tok);
 let current = 'about:blank';
+let hang = false; // the next navigation never answers, whatever the address
 
 const mock = http.createServer((req, res) => {
   let b = ''; req.on('data', (c) => { b += c; }); req.on('end', () => {
@@ -28,7 +29,8 @@ const mock = http.createServer((req, res) => {
       const u = m.params.arguments.url;
       const err = (text) => ({ content: [{ type: 'text', text }], isError: true });
       const now = '### Error\nTimeoutError: browserBackend.callTool: Timeout 12000ms exceeded.\nCall log:\n  - navigating'; // the real 0.0.88 text
-      if (u.includes('newslow')) { current = u; result = err(now); }
+      if (hang) result = err(now);
+      else if (u.includes('newslow')) { current = u; result = err(now); }
       else if (u.includes('newhang')) result = err(now);
       else if (u.includes('slow')) { current = u; result = err('### Error\nTimeoutError: page.goto: Timeout 12000ms exceeded.\nCall log:\n  - navigating'); }
       else if (u.includes('hang')) result = err('### Error\npage.goto: Timeout 12000ms exceeded.'); // never committed: tab keeps old page
@@ -102,6 +104,45 @@ test('same-host hang: the previous product is not passed off as the new one', as
   const r = await nav('https://www.amazon.sa/dp/B-hang');
   assert.equal(r.isError, true);
   assert.match(text(r), /did not answer/);
+});
+
+test('the same address again that hangs: shown, but marked as maybe the earlier copy (F2)', async () => {
+  await nav('https://www.amazon.sa/dp/C-again');
+  hang = true;
+  const r = await nav('https://www.amazon.sa/dp/C-again');
+  hang = false;
+  assert.equal(r.isError, false, text(r));
+  const note = r.content[0].text; // the gateway's own line, outside the page-data markers
+  assert.match(note, /may be the earlier copy/);
+  assert.doesNotMatch(note, /was still loading/);
+  assert.match(text(r), /SAR 99/);
+  // a slow page at a NEW address has moved the tab, so it is never called an earlier copy
+  assert.doesNotMatch(text(await nav('https://www.amazon.sa/slow-other')), /earlier copy/);
+});
+
+test('the 12 tools and their arguments are exactly these, checked against the pinned Playwright MCP (F3)', () => {
+  const read = (f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+  const fx = JSON.parse(read('./fixtures/playwright-mcp-tools.json'));
+  assert.equal(fx.playwright_mcp, /playwright\/mcp:v([\d.]+)@/.exec(read('../Dockerfile'))[1], 'make the fixture again for the new version');
+  const want = {
+    browser_navigate: ['url'],
+    browser_navigate_back: [],
+    browser_snapshot: ['boxes', 'depth', 'target'],
+    browser_find: ['maxResults', 'regex', 'text'],
+    browser_click: ['button', 'doubleClick', 'element', 'modifiers', 'target'],
+    browser_type: ['element', 'slowly', 'submit', 'target', 'text'],
+    browser_press_key: ['key'],
+    browser_select_option: ['element', 'target', 'values'],
+    browser_hover: ['element', 'target'],
+    browser_wait_for: ['text', 'textGone', 'time'],
+    browser_handle_dialog: ['accept', 'promptText'],
+    browser_tabs: ['action', 'index'],
+  };
+  const offered = g.filterTools(fx.tools);
+  const args = (t) => Object.keys(t.inputSchema?.properties || {}).sort();
+  assert.deepEqual(Object.fromEntries(offered.map((t) => [t.name, args(t)])), want);
+  for (const t of offered) for (const r of t.inputSchema.required || []) assert.ok(want[t.name].includes(r), `${t.name} needs ${r}`);
+  assert.deepEqual(offered.find((t) => t.name === 'browser_tabs').inputSchema.properties.action.enum, ['list', 'close', 'select']);
 });
 
 test('subdomain of the current page that hangs: error', async () => {

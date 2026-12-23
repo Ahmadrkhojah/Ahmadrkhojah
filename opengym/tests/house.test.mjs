@@ -219,21 +219,21 @@ test('mergeInto: default week behaviour unchanged, schedule "replace" overwrites
 
 test('edit: rename map with a clash and a missing name', () => {
   const S = { unit: 'kg', routines: [
-    { id: 'a', name: 'Fay · Full Body A (gym)', ex: [] }, { id: 'b', name: 'Fay · Full Body B', ex: [] },
-    { id: 'c', name: 'Full Body B', ex: [] }, { id: 'd', name: 'Fay · Swap 1', ex: [] }, { id: 'e', name: 'Fay · Swap 2', ex: [] },
-  ], programmes: { p1: { id: 'p1', name: 'Fay · Gym 8 weeks' } }, workouts: [{ id: 'w', d: '2026-11-20' }] };
+    { id: 'a', name: 'T · Full Body A (gym)', ex: [] }, { id: 'b', name: 'T · Full Body B', ex: [] },
+    { id: 'c', name: 'Full Body B', ex: [] }, { id: 'd', name: 'T · Swap 1', ex: [] }, { id: 'e', name: 'T · Swap 2', ex: [] },
+  ], programmes: { p1: { id: 'p1', name: 'T · Gym 8 weeks' } }, workouts: [{ id: 'w', d: '2026-11-20' }] };
   const before = JSON.stringify(S.workouts);
   const did = applyEdit(S, { rename: {
-    'Fay · Full Body A (gym)': 'Full Body A', 'Fay · Full Body B': 'Full Body B',   // clash with routine c
-    'Fay · Gym 8 weeks': 'Gym 8 weeks', 'Nope': 'X',
-    'Fay · Swap 1': 'Swap', 'Fay · Swap 2': 'swap',                                 // second takes the name the first took
+    'T · Full Body A (gym)': 'Full Body A', 'T · Full Body B': 'Full Body B',   // clash with routine c
+    'T · Gym 8 weeks': 'Gym 8 weeks', 'Nope': 'X',
+    'T · Swap 1': 'Swap', 'T · Swap 2': 'swap',                                 // second takes the name the first took
   } });
-  assert.deepEqual(did.renamed, [['Fay · Full Body A (gym)', 'Full Body A'], ['Fay · Gym 8 weeks', 'Gym 8 weeks'], ['Fay · Swap 1', 'Swap']]);
-  assert.deepEqual(did.kept, ['Fay · Full Body B', 'Fay · Swap 2']);
+  assert.deepEqual(did.renamed, [['T · Full Body A (gym)', 'Full Body A'], ['T · Gym 8 weeks', 'Gym 8 weeks'], ['T · Swap 1', 'Swap']]);
+  assert.deepEqual(did.kept, ['T · Full Body B', 'T · Swap 2']);
   assert.deepEqual(did.missing, ['Nope']);
   assert.equal(did.changed, true);
   assert.equal(S.routines[0].name, 'Full Body A');
-  assert.equal(S.routines[1].name, 'Fay · Full Body B');
+  assert.equal(S.routines[1].name, 'T · Full Body B');
   assert.equal(S.programmes.p1.name, 'Gym 8 weeks');
   assert.equal(JSON.stringify(S.workouts), before);                                 // logged workouts untouched
   // swapping names around: a rename onto a name that is itself renamed away is fine
@@ -283,8 +283,8 @@ test('edit: a profile in lb aborts, and a dry look is the caller\'s job (applyEd
 });
 
 test('edit: the manifest field is read strictly', () => {
-  const ok = readEdit({ id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'fay-week1.json', week: 'replace' });
-  assert.deepEqual(ok, { id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'fay-week1.json', weekReplace: true, progression: null });
+  const ok = readEdit({ id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'tester-week1.json', week: 'replace' });
+  assert.deepEqual(ok, { id: 'week1-2026-11-23', rename: { 'A b': 'C' }, plan: 'tester-week1.json', weekReplace: true, progression: null });
   for (const bad of [null, [], { id: 'A' }, { id: 'x' }, { id: 'ok-id' }, { id: 'ok-id', rename: [] }, { id: 'ok-id', rename: { a: '' } },
     { id: 'ok-id', rename: { a: 'b\n' } }, { id: 'ok-id', rename: { a: 'x'.repeat(81) } }, { id: 'ok-id', plan: '../x.json' },
     { id: 'ok-id', rename: { a: 'b' }, week: 'replace' }, { id: 'ok-id', rename: { a: 'b' }, week: 'set' },
@@ -292,7 +292,7 @@ test('edit: the manifest field is read strictly', () => {
     assert.ok(readEdit(bad).error, JSON.stringify(bad).slice(0, 60));
   }
   const m = readManifest(JSON.stringify({ people: [
-    { tag: 'fay', edit: { id: 'e-1', rename: { a: 'b' } } },
+    { tag: 'tester', edit: { id: 'e-1', rename: { a: 'b' } } },
     { tag: 'bad', edit: { id: 'X' } },
   ] }));
   assert.equal(m.people[0].edit.id, 'e-1');

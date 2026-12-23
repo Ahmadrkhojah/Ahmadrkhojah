@@ -1,10 +1,7 @@
-# Meant: plain Alpine 3.23. What really happens (found 22 Dec 2026, Supervisor 2026.12.4 source, apps/validate.py
-# RE_DOCKER_IMAGE_BUILD): build_from needs a "/" in the image name and takes no @sha256 digest, so "alpine:3.23" is
-# refused, Supervisor logs "Error parsing tv_control build config ... using defaults" and builds on
-# ghcr.io/home-assistant/base:latest (Alpine 3.24 on 22 Dec 2026). Every version so far was built and runs on that.
-# Left as it is in 0.1.4 on purpose (a base change is its own release). To really pin a base, write
-# FROM image:tag@sha256:<index digest> in the Dockerfile, as claude_browser does, not here.
-# The build log prints the exact package versions ("resolved packages:").
+# The pin that counts is the FROM line in the Dockerfile (full version + digest); this file only keeps Supervisor on the
+# same image name. Supervisor (2026.12.4, apps/validate.py RE_DOCKER_IMAGE_BUILD) wants a "/" in the name and takes no
+# "@sha256" digest; a line that breaks that drops this whole file and builds on ghcr.io/home-assistant/base:latest, which
+# is what happened to every version up to 0.1.4 ("alpine:3.23"). tests/version.test.mjs checks the form and the version.
 build_from:
-  aarch64: alpine:3.23
-  amd64: alpine:3.23
+  aarch64: docker.io/library/alpine:3.24.4
+  amd64: docker.io/library/alpine:3.24.4

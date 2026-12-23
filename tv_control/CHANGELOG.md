@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5 (23 Dec 2026)
+- The base image is pinned at last: plain Alpine 3.24.4 by version and digest, in the Dockerfile. Until now Supervisor
+  refused the `build.yaml` line and built on whatever Home Assistant base image was newest that day (audit APPS-3).
+  The Alpine line is the one that already ran (3.24), so adb, node and tailscale do not change with this version.
+- The start log names the package versions the image was built with (Supervisor's log doesn't show the build's output).
+
 ## 0.1.4 (22 Dec 2026)
 - logcat: new option `buffer` (main, crash, events, system; nothing else). `buffer: crash` shows app crashes after the
   main log has rolled over (about 15 seconds on one TV). Without `buffer` the command is the same as before (the TV's own

@@ -24,6 +24,8 @@ TS_HOST=$(opt tailnet_hostname tv-control)
 TS_PROXY=$(opt tailnet_proxy "")
 [[ "$TS_PROXY" =~ ^[A-Za-z0-9.-]{1,253}:[0-9]{2,5}$ ]] || TS_PROXY=""
 
+[ -r /tvc/PACKAGES ] && log "built with: $(tr '\n' ' ' < /tvc/PACKAGES)"
+
 umask 077
 mkdir -p /run/tvc && chmod 0711 /run/tvc
 

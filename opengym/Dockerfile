@@ -41,6 +41,7 @@ RUN set -eu; \
     ! grep -qF '(isLanAddr(v) || isAllowedPrivateAddr(v))' "$f"
 # Plain http:// webhooks may only reach Home Assistant's own port 8123 (audit 23 Nov 2026: the
 # Supervisor-network address also publishes ha-mcp, Mosquitto, z2m, backups and openGym itself).
+# https:// (webhooks and browser-push endpoints) never reaches that address at all (NET-2, 22 Dec 2026).
 COPY build/patch-netguard.mjs /tmp/patch-netguard.mjs
 RUN node /tmp/patch-netguard.mjs /app/net-guard.js && rm /tmp/patch-netguard.mjs
 # House commands on openGym's own admin socket (23 Nov 2026; rootfs/og/house-cmds.mjs explains).

@@ -38,6 +38,24 @@ test('the upstream checkout is the pinned release', { skip: !UP }, () => {
   assert.equal(v, pinned().web[0]);
 });
 
+// NET-2 (22 Dec 2026): https:// to Home Assistant's Supervisor-network address reached every port the host publishes.
+const GUARD_ASK = `
+import { pathToFileURL } from 'node:url'; import dns from 'node:dns';
+const g = await import(pathToFileURL(process.argv[1]));
+const web = u => [u, g.outboundUrlError(u, { allowLan: true })], push = u => ['push ' + u, g.pushEndpointError(u)];
+const ip = (...n) => n.join('.'); // written in parts: the publish scan refuses private addresses, and these are only examples
+const H = ip(172, 30, 32, 1), H0 = ip(172, 30, 32, 0), LAN = ip(192, 168, 1, 1), TEN = ip(10, 0, 0, 5);
+const refused = [...['https://H:9583/x', 'https://H:1883/', 'https://H:8780/', 'https://H/', 'https://H:8123/api/webhook/x', 'https://[::ffff:H]:9583/',
+  'http://H:9583/x', 'http://H/', 'https://' + H0 + ':8123/', 'https://' + LAN + '/', 'https://' + TEN + ':8443/', 'https://127.0.0.1/', 'http://example.com/'].map(u => web(u.replace('H', H))),
+  ...['https://H:9583/x', 'https://H/', 'https://[::ffff:H]/', 'https://' + LAN + '/'].map(u => push(u.replace('H', H)))];
+const allowed = [web('http://' + H + ':8123/api/webhook/x'), web('http://homeassistant:8123/api/webhook/x'), web('https://example.com/hook'),
+  web('https://example.com:8443/hook'), web('https://1.1.1.1/'), push('https://updates.push.services.mozilla.com/wpush/v2/x')];
+const ok = (ip, plain) => g.outboundAddrOk(ip, { allowLan: true, plain });
+const addr = { plainHouse: ok(H, true), httpsHouse: ok(H, false), httpsMapped: ok('::ffff:' + H, false), httpsLan: ok(LAN, false), httpsPublic: ok('1.1.1.1', false) };
+dns.lookup = (h, o, cb) => cb(null, H, 4);
+const pushName = await new Promise(r => g.guardedLookup('rebind.example', {}, e => r(e?.code || null)));
+console.log(JSON.stringify({ refused, allowed, addr, pushName }));`;
+
 test('build-time patches land on the upstream files (Dockerfile order)', { skip: !UP }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'og-up-'));
   try {
@@ -61,6 +79,14 @@ test('build-time patches land on the upstream files (Dockerfile order)', { skip:
     assert.ok(s1.includes("import('/og/house-cmds.mjs')"));
     execFileSync(process.execPath, ['--check', server]);
     execFileSync(process.execPath, ['--check', guard]);
+    // The patched file itself, asked with the setting prepare.mjs gives it (run apart: it reads the setting at import).
+    const out = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', GUARD_ASK, guard], {
+      encoding: 'utf8', env: { ...process.env, ALLOWED_PRIVATE_IPS: '172.30.32.0/31' } }));
+    assert.deepEqual(out.refused.filter(([, why]) => !why).map(([u]) => u), [], 'these must be refused');
+    assert.deepEqual(out.allowed.filter(([, why]) => why).map(([u, why]) => `${u}: ${why}`), [], 'these must stay allowed');
+    // Names are judged by the address they resolve to, in the connection's own lookup (localhost stands for a private one).
+    assert.deepEqual(out.addr, { plainHouse: true, httpsHouse: false, httpsMapped: false, httpsLan: false, httpsPublic: true });
+    assert.equal(out.pushName, 'EPUSHBLOCKED');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

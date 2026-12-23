@@ -18,7 +18,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { hostnameProblem } from './policy.mjs';
 
-const VERSION = '0.1.8';
+const VERSION = '0.1.9';
 const LISTEN_PORT = Number(process.env.CB_GATEWAY_PORT || 8931);
 const UPSTREAM = process.env.CB_UPSTREAM || 'http://127.0.0.1:8930/mcp';
 const IDLE_MS = Number(process.env.CB_IDLE_MINUTES || 5) * 60_000;
@@ -269,9 +269,12 @@ export function sameSite(snapshotResult, requestedUrl) {
 }
 
 // The reply for a slow page: not an error. The gateway's own note sits outside the untrusted block.
-export function slowNavigationResult(snapshotResult, limitMs, maxChars = MAX_RESULT_CHARS) {
+// sameAddress: the tab already showed exactly this address, so nothing proves the site answered this time (0.1.9).
+export function slowNavigationResult(snapshotResult, limitMs, maxChars = MAX_RESULT_CHARS, sameAddress = false) {
   const secs = Math.round(limitMs / 1000);
-  const note = snapshotResult
+  const note = snapshotResult && sameAddress
+    ? `No full answer within ${secs} s for the address that was already open. Below is what the tab shows; it may be the earlier copy, so don't take a price or a time on it as fresh. Try again in a few seconds.`
+    : snapshotResult
     ? `The page opened but was still loading after ${secs} s. Below is what had loaded so far; call browser_snapshot or browser_find again in a few seconds for the rest.`
     : `The page opened but was still loading after ${secs} s. It stays open: call browser_snapshot or browser_find in a few seconds to read it.`;
   const shaped = shapeResult(snapshotResult || { content: [] }, maxChars);
@@ -329,7 +332,7 @@ async function callTool(name, args, deadline = Date.now() + DEADLINE_MS) {
             // never answered leaves the previous page in the tab, same host included.
             if (snap && sameSite(snap, args.url) && (got !== lastPageUrl || got === want)) {
               log(`navigate: page still loading after ${Math.round(slowMs / 1000)} s; returning what loaded`);
-              shaped = slowNavigationResult(snap, slowMs);
+              shaped = slowNavigationResult(snap, slowMs, MAX_RESULT_CHARS, got === lastPageUrl);
               tabsFrom = snap;
             } else {
               // Nothing proves the site answered (no snapshot, or the tab still shows the old page): an error.

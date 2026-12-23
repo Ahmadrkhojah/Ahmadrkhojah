@@ -27,6 +27,25 @@ test('no version number is typed in the code or the Dockerfile label', () => {
   assert.ok(!fs.existsSync(at('rootfs/tvc/VERSION')), 'VERSION is made by the build, never committed');
 });
 
+test('the base image is pinned by full version and digest in the one FROM line; build.yaml names the same version', () => {
+  const docker = fs.readFileSync(at('Dockerfile'), 'utf8');
+  const from = docker.match(/^FROM .+$/gm);
+  assert.equal(from.length, 1);
+  const m = /^FROM docker\.io\/library\/alpine:(\d+\.\d+\.\d+)@sha256:[0-9a-f]{64}$/.exec(from[0]);
+  assert.ok(m, from[0]);
+  const lines = [...fs.readFileSync(at('build.yaml'), 'utf8').matchAll(/^ {2}(?:aarch64|amd64): (.+)$/gm)].map((x) => x[1]);
+  assert.deepEqual(lines, Array(2).fill(`docker.io/library/alpine:${m[1]}`));
+  // Supervisor 2026.12.4, supervisor/apps/validate.py RE_DOCKER_IMAGE_BUILD: another form drops the whole file.
+  for (const l of lines) assert.match(l, /^([a-zA-Z\-.:\d{}]+\/)*?([\-\w{}]+)\/([\-\w{}]+)(:[.\-\w{}]+)?$/);
+});
+
+test('the start log names the packages of the build, and the clock has its time zones', () => {
+  const docker = fs.readFileSync(at('Dockerfile'), 'utf8');
+  assert.match(docker, /apk add --no-cache [^;]*\btzdata\b/);
+  assert.match(docker, /> \/tvc\/PACKAGES;/);
+  assert.match(fs.readFileSync(at('rootfs/tvc/run.sh'), 'utf8'), /log "built with: \$\(tr '\\n' ' ' < \/tvc\/PACKAGES\)"/);
+});
+
 test('build step: writes VERSION from config.yaml; another BUILD_VERSION or an unreadable version stops the build', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tvcver-'));
   const out = path.join(dir, 'VERSION');

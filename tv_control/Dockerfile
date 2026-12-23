@@ -1,18 +1,24 @@
-ARG BUILD_FROM
-FROM ${BUILD_FROM}
+# Plain Alpine, pinned by full version AND by the digest of its multi-arch index (one value for aarch64 and amd64; read
+# from registry-1.docker.io on 23 Dec 2026; 3.24.4 was pushed on 8 Nov 2026). Same Alpine line as the Home Assistant base
+# every version up to 0.1.4 was really built on, so adb, node and tailscale stay the ones that run today. Written here
+# because Supervisor accepts no digest in build.yaml. Bump version and digest together, and build.yaml.
+# The packages below still come from that Alpine line's repository at build time (security fixes included).
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG BUILD_ARCH
 
 # Three users, so the parts can't read each other's secrets:
 #   tvadb - the adb server (holds the ADB keys)
 #   tvgw  - the MCP gateway (holds the access token; no keys)
 #   tvts  - optional userspace tailscaled for away TVs (holds its node key)
+# tzdata: Home Assistant's base had it; without it the start log's clock would be UTC.
 # gcompat + libgcc: trace_processor_shell is a glibc build (needs GLIBC_2.17-2.23 symbols only).
 RUN set -eu; \
-    apk add --no-cache bash nodejs android-tools tailscale tini setpriv gcompat libgcc libstdc++ ca-certificates; \
+    apk add --no-cache bash nodejs android-tools tailscale tini setpriv gcompat libgcc libstdc++ ca-certificates tzdata; \
     for u in tvadb tvgw tvts; do addgroup -S "$u"; adduser -S -D -H -G "$u" -s /sbin/nologin "$u"; done; \
     node -e 'if (typeof WebSocket !== "function") { console.error("node has no WebSocket"); process.exit(1); }'; \
     adb version | head -n 2; command -v setpriv tini tailscaled tailscale >/dev/null; \
-    echo "resolved packages:"; apk info -v 2>/dev/null | grep -E '^(android-tools|nodejs|tailscale|gcompat|setpriv|tini|bash)-[0-9]' | sort
+    mkdir -p /tvc; { echo "alpine-$(cat /etc/alpine-release)"; apk info -v 2>/dev/null | grep -E '^(android-tools|nodejs|tailscale|gcompat|setpriv|tini|bash)-[0-9]' | sort; } > /tvc/PACKAGES; \
+    echo "resolved packages:"; cat /tvc/PACKAGES
 
 # Perfetto trace_processor_shell v59.1 for the perfetto_trace analysis, pinned by sha256.
 # Hashes: computed 15 Dec 2026 from the official GCS bucket perfetto-luci-artifacts, after the file's md5
@@ -43,7 +49,7 @@ COPY rootfs/tvc/ /tvc/
 ARG BUILD_VERSION=""
 COPY config.yaml /tmp/config.yaml
 RUN node /tvc/version.mjs /tmp/config.yaml /tvc/VERSION "${BUILD_VERSION}" && rm /tmp/config.yaml
-RUN chmod 0755 /tvc && chmod 0644 /tvc/*.mjs /tvc/*.txt /tvc/VERSION && chmod 0755 /tvc/run.sh
+RUN chmod 0755 /tvc && chmod 0644 /tvc/*.mjs /tvc/*.txt /tvc/VERSION /tvc/PACKAGES && chmod 0755 /tvc/run.sh
 
 ENTRYPOINT ["/sbin/tini", "-s", "-g", "--", "/tvc/run.sh"]
 # No number typed here: Supervisor passes config.yaml's version (and sets the same labels itself).

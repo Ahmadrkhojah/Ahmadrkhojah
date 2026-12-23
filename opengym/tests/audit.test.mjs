@@ -3,7 +3,8 @@
 //   OG_APP=/tmp/og-audit/A node --test /tmp/og-audit/audit.test.mjs     (0.2.3 as shipped)
 //   OG_APP=/tmp/og-audit/B node --test /tmp/og-audit/audit.test.mjs     (with the proposed fixes)
 // In the repo: put it in addons/opengym/tests/audit.test.mjs and replace APP with '..'.
-// OG_PLANS=<dir with the vault's *-plan.json, fay-week1.json, fay-edit.json> adds the real-plan cases.
+// OG_PLANS=<dir with one person's <x>-plan.json, <x>-edit.json and the plan the edit names> adds the real-plan case.
+// The files are found by their ending, so no name of a real person stands here (this folder is public).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -184,10 +185,11 @@ test('D4 writeJson gives the file its mode even when a stale .tmp is in the way'
 /* ---------------- the real files ---------------- */
 
 const P = process.env.OG_PLANS;
-test('E1 Fay: her plan, then the real 23 Nov edit, then a crash replay of the same edit', { skip: !P || !fs.existsSync(path.join(P || '', 'fay-edit.json')) }, () => {
+const EDIT = P && fs.existsSync(P) ? fs.readdirSync(P).filter(f => f.endsWith('-edit.json')).sort()[0] : undefined;
+test('E1 a real plan, then its real edit, then a crash replay of the same edit', { skip: !EDIT }, () => {
   const S = { unit: 'kg' };
-  assert.equal(mergeInto(S, readPlan(fs.readFileSync(path.join(P, 'fay-plan.json'), 'utf8')), { id: ids }).status, 'added');
-  const ed = readEdit(JSON.parse(fs.readFileSync(path.join(P, 'fay-edit.json'), 'utf8')));
+  assert.equal(mergeInto(S, readPlan(fs.readFileSync(path.join(P, EDIT.replace(/-edit\.json$/, '-plan.json')), 'utf8')), { id: ids }).status, 'added');
+  const ed = readEdit(JSON.parse(fs.readFileSync(path.join(P, EDIT), 'utf8')));
   assert.ok(!ed.error, ed.error);
   const week1 = readPlan(fs.readFileSync(path.join(P, ed.plan), 'utf8'));
   const did = applyEdit(S, { rename: ed.rename, plan: week1, weekReplace: ed.weekReplace }, { id: ids });
@@ -196,8 +198,10 @@ test('E1 Fay: her plan, then the real 23 Nov edit, then a crash replay of the sa
   assert.equal(did.plan.status, 'added');
   const tm = S.routines.find(r => r.name === 'Treadmill').id;
   assert.deepEqual(S.week, { 0: [tm], 2: [tm], 4: [tm] });
-  assert.ok(S.routines.every(r => !r.name.startsWith('Fay ·')));
-  assert.ok(Object.values(S.programmes).every(p => !p.name.startsWith('Fay ·')));
+  // The edit takes the "<person> · " prefix off every name; read that prefix from the edit itself.
+  const prefix = Object.keys(ed.rename)[0].match(/^.+? · /)[0];
+  assert.ok(S.routines.every(r => !r.name.startsWith(prefix)));
+  assert.ok(Object.values(S.programmes).every(p => !p.name.startsWith(prefix)));
   assert.equal(new Set(S.routines.map(r => r.name.toLowerCase())).size, S.routines.length, 'no duplicate names');
   // The same edit again (state.json lost after the commit): nothing to change.
   const again = applyEdit(S, { rename: ed.rename, plan: week1, weekReplace: ed.weekReplace }, { id: ids });

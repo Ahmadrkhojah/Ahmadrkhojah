@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.7 (24 Dec 2026)
+- Back to Alpine 3.24.4 (adb 35, Node 24), the same pinned image as 0.1.5. With 0.1.6 no home TV could be reached: every
+  TV read "missing" on the Pi, three times in a row, while 0.1.5 had reached all of them 25 minutes earlier. adb 37 logged
+  no error, so the cause is not known.
+- Kept from 0.1.6: an adb that can't start stops the build, and the gateway's own adb calls carry `ADB_MDNS=0`.
+
 ## 0.1.6 (24 Dec 2026)
 - The base image moves from Alpine 3.24.4 to 3.25.1, pinned by version and digest as before. This changes the major version
   of the two programs the app is built on: adb goes from 35 to 37 and Node from 24 to 26. Tailscale (only used with

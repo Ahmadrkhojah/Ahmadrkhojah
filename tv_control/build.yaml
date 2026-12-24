@@ -3,5 +3,5 @@
 # "@sha256" digest; a line that breaks that drops this whole file and builds on ghcr.io/home-assistant/base:latest, which
 # is what happened to every version up to 0.1.4 ("alpine:3.23"). tests/version.test.mjs checks the form and the version.
 build_from:
-  aarch64: docker.io/library/alpine:3.25.1
-  amd64: docker.io/library/alpine:3.25.1
+  aarch64: docker.io/library/alpine:3.24.4
+  amd64: docker.io/library/alpine:3.24.4

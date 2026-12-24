@@ -1,9 +1,11 @@
 # Plain Alpine, pinned by full version AND by the digest of its multi-arch index (one value for aarch64 and amd64; read
-# from Docker Hub's tag API on 24 Dec 2026; 3.25.1 was pushed on 16 Dec 2026). Since 0.1.6 on the 3.25 line, which brings
-# adb 37 (3.24: adb 35), Node 26 (24) and tailscale 1.104 (1.98). Written here because Supervisor accepts no digest in
-# build.yaml. Bump version and digest together, and build.yaml.
+# from registry-1.docker.io on 23 Dec 2026; 3.24.4 was pushed on 8 Nov 2026). Same Alpine line as the Home Assistant base
+# every version up to 0.1.4 was really built on, so adb, node and tailscale stay the ones that run today. Written here
+# because Supervisor accepts no digest in build.yaml. Bump version and digest together, and build.yaml.
+# Alpine 3.25.1 (adb 37, Node 26) was 0.1.6 on 24 Dec 2026: every home TV read "missing" on the Pi. Don't go there again
+# before adb 37 has connected to a real TV on aarch64 (docs/packages/tv-control.md).
 # The packages below still come from that Alpine line's repository at build time (security fixes included).
-FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 ARG BUILD_ARCH
 
 # Three users, so the parts can't read each other's secrets:

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.6 (24 Dec 2026)
+- The base image moves from Alpine 3.24.4 to 3.25.1, pinned by version and digest as before. This changes the major version
+  of the two programs the app is built on: adb goes from 35 to 37 and Node from 24 to 26. Tailscale (only used with
+  `tailnet_node`) goes from 1.98 to 1.104.
+- No tool, rule or option changes.
+- An adb that can't start now stops the build, so the running version stays in place.
+- Alpine now builds adb with mDNS (network discovery) included. The start script already switched it off (`ADB_MDNS=0`),
+  and adb 37 obeys that, so TVs still come only from the options. The gateway's own adb calls now carry the same setting.
+- adb 37 may write harmless lines to the log: one about a missing `/dev/bus/usb` at each start, and `Netlink: SUBSYSTEM
+  not found` when hardware on the host changes. The app does not use USB.
+- Tested before release with the app's tests on Node 26, and with adb 37 built from the same source (for a PC, not
+  for the Pi's processor and libraries) against a stand-in TV. Tailscale 1.104 was not run. The image itself could not be built where this was made: the first real build, and the first contact with a real TV,
+  are on the Pi.
+
 ## 0.1.5 (23 Dec 2026)
 - The base image is pinned at last: plain Alpine 3.24.4 by version and digest, in the Dockerfile. Until now Supervisor
   refused the `build.yaml` line and built on whatever Home Assistant base image was newest that day (audit APPS-3).

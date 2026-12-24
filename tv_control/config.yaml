@@ -1,7 +1,7 @@
 # TV Control: ADB control and frame measuring of Android TVs for Claude, as a Home Assistant app.
 # Published copy. Add your TVs in the tvs option and copy Home Assistant's ADB key first (README.md).
 name: TV Control
-version: "0.1.5"
+version: "0.1.6"
 slug: tv_control
 description: ADB control and frame measuring of Android TVs for Claude, through Home Assistant's MCP server
 url: https://developer.android.com/tools/adb

@@ -13,7 +13,8 @@ export function execRunner({ bin = 'adb', env = {} } = {}) {
   return (args, { timeoutMs = 10_000, binary = false, maxBuffer = 4 * 1024 * 1024, input } = {}) => new Promise((resolve) => {
     const child = execFile(bin, args, {
       timeout: timeoutMs, killSignal: 'SIGKILL', maxBuffer, encoding: binary ? 'buffer' : 'utf8',
-      env: { PATH: '/usr/bin:/bin', ADB_SERVER_SOCKET: ADB_SOCKET, ...env },
+      // ADB_MDNS: a client that finds no server starts one itself; that one must not search the network either.
+      env: { PATH: '/usr/bin:/bin', ADB_SERVER_SOCKET: ADB_SOCKET, ADB_MDNS: '0', ...env },
     }, (err, stdout, stderr) => {
       resolve({
         code: err ? (typeof err.code === 'number' ? err.code : -1) : 0,

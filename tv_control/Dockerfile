@@ -1,9 +1,9 @@
 # Plain Alpine, pinned by full version AND by the digest of its multi-arch index (one value for aarch64 and amd64; read
-# from registry-1.docker.io on 23 Dec 2026; 3.24.4 was pushed on 8 Nov 2026). Same Alpine line as the Home Assistant base
-# every version up to 0.1.4 was really built on, so adb, node and tailscale stay the ones that run today. Written here
-# because Supervisor accepts no digest in build.yaml. Bump version and digest together, and build.yaml.
+# from Docker Hub's tag API on 24 Dec 2026; 3.25.1 was pushed on 16 Dec 2026). Since 0.1.6 on the 3.25 line, which brings
+# adb 37 (3.24: adb 35), Node 26 (24) and tailscale 1.104 (1.98). Written here because Supervisor accepts no digest in
+# build.yaml. Bump version and digest together, and build.yaml.
 # The packages below still come from that Alpine line's repository at build time (security fixes included).
-FROM docker.io/library/alpine:3.24.4@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+FROM docker.io/library/alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 ARG BUILD_ARCH
 
 # Three users, so the parts can't read each other's secrets:
@@ -16,7 +16,7 @@ RUN set -eu; \
     apk add --no-cache bash nodejs android-tools tailscale tini setpriv gcompat libgcc libstdc++ ca-certificates tzdata; \
     for u in tvadb tvgw tvts; do addgroup -S "$u"; adduser -S -D -H -G "$u" -s /sbin/nologin "$u"; done; \
     node -e 'if (typeof WebSocket !== "function") { console.error("node has no WebSocket"); process.exit(1); }'; \
-    adb version | head -n 2; command -v setpriv tini tailscaled tailscale >/dev/null; \
+    adb version >/dev/null; node --version; adb version | head -n 2; command -v setpriv tini tailscaled tailscale >/dev/null; \
     mkdir -p /tvc; { echo "alpine-$(cat /etc/alpine-release)"; apk info -v 2>/dev/null | grep -E '^(android-tools|nodejs|tailscale|gcompat|setpriv|tini|bash)-[0-9]' | sort; } > /tvc/PACKAGES; \
     echo "resolved packages:"; cat /tvc/PACKAGES
 

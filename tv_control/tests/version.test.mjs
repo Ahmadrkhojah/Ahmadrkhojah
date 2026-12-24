@@ -63,3 +63,14 @@ test('build step: writes VERSION from config.yaml; another BUILD_VERSION or an u
   assert.throws(() => versionFromConfig('version: "1.2.3"\nversion: "1.2.4"\n'), /version/);
   assert.equal(versionFromConfig('x:\n  version: "9.9.9"\nversion: 1.2.3\n'), '1.2.3');
 });
+
+test('adb never searches the network (mDNS), and an adb that cannot start fails the build', async () => {
+  const run = fs.readFileSync(at('rootfs/tvc/run.sh'), 'utf8');
+  const start = /^start_adb\(\) \{\n([\s\S]*?)^\}/m.exec(run)[1];
+  assert.match(start, /"\$\{BASE_ENV\[@\]\}"[^\n]* ADB_MDNS=0 [\s\S]*\badb -L /); // after env -i, before adb
+  const { execRunner } = await import('../rootfs/tvc/adb.mjs');
+  const r = await execRunner({ bin: process.execPath })(['-p', 'process.env.ADB_MDNS']);
+  assert.equal(r.stdout, '0\n');
+  // `adb version | head` alone hides adb's exit code (no pipefail in the build's sh).
+  assert.match(fs.readFileSync(at('Dockerfile'), 'utf8'), /^RUN set -eu; [\s\S]*?\badb version >\/dev\/null;/m);
+});

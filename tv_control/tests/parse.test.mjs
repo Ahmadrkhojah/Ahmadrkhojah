@@ -73,7 +73,22 @@ test('PNG: encode -> decode round trip, area downscale, brightness', () => {
   const s = downscale({ width: 1920, height: 1080, rgb: Buffer.alloc(1920 * 1080 * 3, 100) }, 1280);
   assert.equal(s.width, 1280); assert.equal(s.height, 720); assert.equal(s.rgb[0], 100);
   assert.equal(meanLuma(s), 100);
-  assert.throws(() => decodePng(Buffer.from('not a png at all, really not at all')), /not a PNG/);
+  assert.throws(() => decodePng(Buffer.from('not a png at all, really not at all')), /not a PNG \(35 bytes, starts with 6e6f74206120706e6720617420616c6c\)/);
+});
+
+test('PNG: a TV\'s own lines before and after the picture are skipped (Haier, 25 Dec 2026)', () => {
+  const W = 40; const H = 30; const rgb = Buffer.alloc(W * H * 3, 77);
+  const png = encodePng({ width: W, height: H, rgb });
+  const said = Buffer.from('Init wrapper sys mutex successful. Pid:31346\nopen mma dev failed\n');
+  for (const b of [Buffer.concat([said, png]), Buffer.concat([png, said]), Buffer.concat([said, png, said]), Buffer.concat([Buffer.alloc(4096, 32), png])]) {
+    const back = decodePng(b);
+    assert.equal(back.width, W); assert.equal(back.height, H); assert.ok(back.rgb.equals(rgb));
+  }
+  assert.throws(() => decodePng(Buffer.concat([Buffer.alloc(4097, 32), png])), /not a PNG \(/);   // no search through a whole answer
+  assert.throws(() => decodePng(said), /not a PNG \(65 bytes/);
+  assert.throws(() => decodePng(Buffer.concat([said, png.subarray(0, 20)])), /not a PNG \(85 bytes/);
+  assert.throws(() => decodePng(Buffer.alloc(0)), /not a PNG \(0 bytes\)/);
+  assert.throws(() => decodePng(undefined), /not a PNG \(0 bytes\)/);
 });
 
 test('WebView trace summary: frames, long tasks on the renderer main thread, time per kind', () => {

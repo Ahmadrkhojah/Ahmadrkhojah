@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8 (25 Dec 2026)
+- screenshot: a TV that prints lines of its own before the picture works too (first 4 KB). The Haier's graphics driver
+  prints two such lines; there `screenshot` always said "not a PNG".
+- When it still isn't a picture, the message says how many bytes came and what the first 16 are.
+
 ## 0.1.7 (24 Dec 2026)
 - Back to Alpine 3.24.4 (adb 35, Node 24), the same pinned image as 0.1.5. With 0.1.6 no home TV could be reached: every
   TV read "missing" on the Pi, three times in a row, while 0.1.5 had reached all of them 25 minutes earlier. adb 37 logged

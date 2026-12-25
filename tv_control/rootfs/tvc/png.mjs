@@ -4,8 +4,16 @@ import zlib from 'node:zlib';
 
 const SIG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 
-export function decodePng(buf) {
-  if (!Buffer.isBuffer(buf) || buf.length < 33 || !buf.subarray(0, 8).equals(SIG)) throw new Error('not a PNG');
+// How far into the answer the picture may start: a TV's own libraries can print a few lines before it.
+const LEAD = 4096;
+
+export function decodePng(raw0) {
+  const start = Buffer.isBuffer(raw0) ? raw0.subarray(0, LEAD + SIG.length).indexOf(SIG) : -1;
+  if (start < 0 || raw0.length - start < 33) {
+    const n = Buffer.isBuffer(raw0) ? raw0.length : 0;
+    throw new Error(`not a PNG (${n} bytes${n ? `, starts with ${raw0.subarray(0, 16).toString('hex')}` : ''})`);
+  }
+  const buf = raw0.subarray(start);
   let off = 8; let w = 0; let h = 0; let depth = 0; let ctype = 0; let interlace = 0;
   const idat = [];
   while (off + 8 <= buf.length) {

@@ -10,7 +10,7 @@
       "args": [
         "--disable-dev-shm-usage",
         "--disable-gpu",
-        "--renderer-process-limit=2",
+        "--renderer-process-limit=8",
         "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--webrtc-ip-handling-policy=disable_non_proxied_udp",
         "--disable-background-networking",

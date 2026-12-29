@@ -139,7 +139,9 @@ test('the 12 tools and their arguments are exactly these, checked against the pi
     browser_tabs: ['action', 'index'],
   };
   const offered = g.filterTools(fx.tools);
-  const args = (t) => Object.keys(t.inputSchema?.properties || {}).sort();
+  // Every tool also takes our own `tab` (0.2.0), which never reaches Playwright MCP.
+  for (const t of offered) assert.equal(t.inputSchema.properties.tab.type, 'string', t.name);
+  const args = (t) => Object.keys(t.inputSchema?.properties || {}).filter((a) => a !== 'tab').sort();
   assert.deepEqual(Object.fromEntries(offered.map((t) => [t.name, args(t)])), want);
   for (const t of offered) for (const r of t.inputSchema.required || []) assert.ok(want[t.name].includes(r), `${t.name} needs ${r}`);
   assert.deepEqual(offered.find((t) => t.name === 'browser_tabs').inputSchema.properties.action.enum, ['list', 'close', 'select']);

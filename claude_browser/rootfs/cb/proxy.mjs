@@ -14,7 +14,7 @@ import { ALLOWED_PORTS, hostnameProblem, isPublicIp, bareHost } from './policy.m
 const LISTEN_PORT = Number(process.env.CB_PROXY_PORT || 3128);
 const LOOKUP_TIMEOUT_MS = 5000;
 const IDLE_SOCKET_MS = 60_000;
-const MAX_SOCKETS = 256;
+const MAX_SOCKETS = 1024;
 // The house's own public names (hairpin through the router would reach home web UIs).
 const HOME_NAMES = (process.env.CB_HOME_NAMES || '').split(',').map((x) => x.trim()).filter(Boolean);
 const homeIps = new Set();

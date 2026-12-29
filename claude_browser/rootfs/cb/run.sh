@@ -15,8 +15,13 @@ log() { echo "[run] $(date -Iseconds) $*"; }
 opt() { node -e '
   const fs=require("fs"); let o={}; try{o=JSON.parse(fs.readFileSync(process.argv[1],"utf8"))}catch{}
   const v=o[process.argv[2]]; process.stdout.write(String(Number.isInteger(v)?v:process.argv[3]));' "$OPT" "$1" "$2"; }
-IDLE_MIN=$(opt idle_minutes 5)
-CAP_MB=$(opt memory_cap_mb 1200)
+IDLE_MIN=$(opt idle_minutes 15)
+CAP_MB=$(opt memory_cap_mb 2500)
+PARALLEL=$(opt parallel_calls 4)
+# Tabs have no fixed number; memory is the limit, because this Pi also runs the house. At 80 % of the cap, or
+# with less than MIN_FREE_MB left on the whole Pi, the gateway closes the tab unused for longest. Over the cap,
+# or under half of MIN_FREE_MB, the browser restarts.
+MIN_FREE_MB=$(opt min_free_mb 1000)
 MAX_CHARS=$(opt max_result_chars 40000)
 HOME_NAMES=$(node -e '
   let o={}; try{o=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch{}
@@ -106,6 +111,7 @@ start_browser() {
 }
 start_gateway() {
   as cbgw "${BASE_ENV[@]}" HOME=/nonexistent CB_TOKEN_FILE=/run/cb/token CB_IDLE_MINUTES="$IDLE_MIN" \
+    CB_PARALLEL="$PARALLEL" CB_SOFT_CAP_MB="$((CAP_MB * 80 / 100))" CB_MIN_FREE_MB="$MIN_FREE_MB" \
     CB_MAX_RESULT_CHARS="$MAX_CHARS" node /cb/gateway.mjs & GATEWAY_PID=$!
 }
 stop_browser() {
@@ -134,7 +140,16 @@ start_proxy
 start_browser
 sleep 2
 start_gateway
-log "started: proxy $PROXY_PID, browser $BROWSER_PID, gateway $GATEWAY_PID; idle ${IDLE_MIN} min, memory cap ${CAP_MB} MB"
+log "started: proxy $PROXY_PID, browser $BROWSER_PID, gateway $GATEWAY_PID; idle ${IDLE_MIN} min, memory cap ${CAP_MB} MB, keep ${MIN_FREE_MB} MB free, ${PARALLEL} calls at once"
+
+# True when the Pi has so little free that the browser must restart: only when the browser itself holds real memory
+# (otherwise it would free nothing), and at most once in 60 checks (5 minutes), so it can't become a restart loop.
+# $1 = MB free on the Pi, $2 = MB this app uses, $3 = number of this check
+next_low=0
+low_free() {
+  [ "${1:-99999}" -lt $((MIN_FREE_MB / 2)) ] && [ "$2" -gt 500 ] && [ "$3" -ge "$next_low" ] || return 1
+  next_low=$(($3 + 60))
+}
 
 tick=0
 while true; do
@@ -149,6 +164,12 @@ while true; do
   if [ "$used" -gt "$CAP_MB" ]; then
     log "memory ${used} MB over cap ${CAP_MB} MB: restarting the browser"
     stop_browser; start_browser
+  else
+    free=$(awk '$1=="MemAvailable:"{print int($2/1024)}' /proc/meminfo)
+    if low_free "$free" "$used" "$tick"; then
+      log "only ${free} MB free on the Pi: restarting the browser (it held ${used} MB)"
+      stop_browser; start_browser
+    fi
   fi
   # Leftover snapshot/console files (Playwright writes them for action tools): keep 10 minutes.
   if [ $((tick % 60)) -eq 0 ]; then setpriv --reuid=node --regid=node --init-groups find /tmp/cb-out -type f -mmin +10 -delete 2>/dev/null || true; fi

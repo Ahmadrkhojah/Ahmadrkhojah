@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.10 (30 Dec 2026)
+- A paused AirPlay session (`io.github.jqssun.airplay`) no longer makes a TV "in use", unless that app is in front. It stays
+  paused for days with nobody watching. Playing always counts, and every other paused app counts as before.
+
 ## 0.1.9 (30 Dec 2026)
 - Guarded wake: HDMI-CEC is now really switched off. The Google TV Streamer obeys `hdmi_cec_enabled`
   (`cmd hdmi_control cec_setting`), not `hdmi_control_enabled`: the old guard switched only the latter off and said

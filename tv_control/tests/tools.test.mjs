@@ -863,3 +863,15 @@ test('G1: switched back on but the read after it is unclear: said as "may be ON"
   assert.match(r, /hdmi_cec_enabled reads something unclear.*hdmi_cec_enabled may be ON now/); assert.doesNotMatch(r, /still off/);
   assert.equal(pend(dirs).streamer.cec, '1');
 });
+
+
+test('0.1.10: paused AirPlay behind the home app no longer blocks keys; in front or playing it does', async () => {
+  const A = 'io.github.jqssun.airplay';
+  const a = setup({ [S]: { cec: '1', media: [[A, 'PAUSED(2)']] } });
+  await doWake(a.tools);
+  assert.equal((await a.tools.call('key', { tv: 'streamer', key: 'BACK' })).isError, false);
+  a.fa.tvs[S].front = A;
+  assert.match(txt(await a.tools.call('key', { tv: 'streamer', key: 'BACK' })), /in use/);
+  a.fa.tvs[S].front = undefined; a.fa.tvs[S].media = [[A, 'PLAYING(3)']];
+  assert.match(txt(await a.tools.call('key', { tv: 'streamer', key: 'BACK' })), /in use \(media playing/);
+});

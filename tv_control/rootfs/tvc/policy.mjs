@@ -75,6 +75,9 @@ export const DEFAULT_IDLE_APPS = Object.freeze([
 // Media session states (android.media.session.PlaybackState): 3 playing, 4 fast-forwarding, 5 rewinding,
 // 6 buffering, 8 connecting, 9 skipping back, 10 skipping forward, 11 skipping to queue item. 2 paused.
 const ACTIVE_STATES = new Set([3, 4, 5, 6, 8, 9, 10, 11]);
+// 0.1.10 (live, 30 Dec 2026): these apps keep a paused session for days with nobody watching. Paused, they count only
+// while they are in front. Exact names; every other paused app counts wherever it is.
+export const PAUSED_LEFTOVER_APPS = Object.freeze(['io.github.jqssun.airplay']);
 /** Is anything playing (or loading, seeking, skipping) on this TV? */
 export function isPlaying(state) { return (state?.media || []).some((m) => ACTIVE_STATES.has(m.state)); }
 
@@ -82,6 +85,7 @@ export function isPlaying(state) { return (state?.media || []).some((m) => ACTIV
  * Is somebody using this TV? state = { reachable, screen, focus, media: [{pkg, state}] } (from parse.readState).
  * In use = something is playing (screen on or off), or the screen is awake and either something is paused
  * or an app other than a launcher, screensaver or the house's own panel apps is in front.
+ * A paused session of a PAUSED_LEFTOVER_APPS app counts only while that app is in front.
  * A paused session on a sleeping TV is a leftover, not a viewer (seen on real TVs: PAUSED sessions while asleep).
  * Unknown state counts as in use: when we can't tell, we don't act.
  */
@@ -94,7 +98,8 @@ export function inUse(state, idleApps = DEFAULT_IDLE_APPS) {
     if (['Asleep', 'Dreaming', 'Dozing'].includes(state.screen)) return { inUse: false, why: `screen ${state.screen}` };
     return { inUse: true, why: `screen state unknown (${String(state.screen).slice(0, 20)})` };
   }
-  const paused = (state.media || []).filter((m) => m.state === 2);
+  const front = [state.focus, state.currentFocus, state.focusedApp];
+  const paused = (state.media || []).filter((m) => m.state === 2 && !(PAUSED_LEFTOVER_APPS.includes(m.pkg) && !front.includes(m.pkg)));
   if (paused.length) return { inUse: true, why: `screen on with paused media (${paused.map((m) => m.pkg || '?').join(', ').slice(0, 120)})` };
   const fg = state.focus || '';
   if (!fg) return { inUse: true, why: 'screen on, app in front unknown' }; // review F4: unknown counts as in use

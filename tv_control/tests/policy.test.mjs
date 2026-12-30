@@ -238,3 +238,18 @@ test('0.1.9: restoreOnly lets a SLEEP call in only on a guarded TV that is Aslee
   assert.match(asleepInputProblem(tv, { screen: 'Dozing' }, o), /not awake/);
   assert.match(asleepInputProblem(tv, null, o), /not awake/);
 });
+
+test('0.1.10: a paused AirPlay session behind another app is a leftover; in front, playing, or any other paused app counts', () => {
+  const A = 'io.github.jqssun.airplay'; const idle = ['com.example.home'];
+  const st = (o) => ({ reachable: true, screen: 'Awake', focus: 'com.example.home', currentFocus: 'com.example.home', focusedApp: 'com.example.home', media: [{ pkg: A, state: 2 }], ...o });
+  assert.equal(inUse(st(), idle).inUse, false, 'paused behind the home app');
+  assert.equal(inUse(st({ focus: A, currentFocus: A, focusedApp: A }), [...idle, A]).inUse, true, 'paused and in front');
+  assert.equal(inUse(st({ focus: 'com.android.systemui', currentFocus: 'com.android.systemui', focusedApp: A }), ['com.android.systemui']).inUse, true, 'under a dialog is still in front');
+  assert.equal(inUse(st({ media: [{ pkg: A, state: 3 }] }), idle).inUse, true, 'playing always counts');
+  assert.equal(inUse(st({ media: [{ pkg: A, state: 6 }] }), idle).inUse, true, 'buffering always counts');
+  assert.equal(inUse(st({ media: [{ pkg: A, state: 2 }, { pkg: 'com.stremio.one', state: 2 }] }), idle).inUse, true, 'another paused app counts');
+  assert.equal(inUse(st({ media: [{ pkg: `${A}.x`, state: 2 }] }), idle).inUse, true, 'exact name only');
+  assert.equal(inUse(st({ media: [{ pkg: null, state: 2 }] }), idle).inUse, true, 'unknown app counts');
+  assert.equal(inUse(st({ focus: null, currentFocus: null, focusedApp: null }), idle).inUse, true, 'unknown front counts');
+  assert.equal(inUse(st({ focus: 'com.stremio.one', currentFocus: 'com.stremio.one', focusedApp: 'com.stremio.one' }), idle).inUse, true, 'another app in front still counts');
+});

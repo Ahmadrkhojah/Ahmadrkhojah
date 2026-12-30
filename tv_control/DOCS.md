@@ -20,7 +20,7 @@ a shot; then, and at every app start, it is overwritten with a small blank PNG.
    to sleep, switches HDMI-CEC back on and says so.
 4. One of them is on: `key SLEEP` without `others_off`. HDMI-CEC stays off; send the call of step 3 later, when both are off
    (it also works while the box sleeps).
-5. SLEEP refused as "in use" (for example a paused AirPlay session): don't add `force`. Wait until `list_tvs` says Asleep, then
+5. SLEEP refused as "in use" (for example a paused film): don't add `force`. Wait until `list_tvs` says Asleep, then
    send the call of step 3.
 
 Why so strict: switching HDMI-CEC on can take over the TV set's picture, and a SLEEP after it can switch the set off while

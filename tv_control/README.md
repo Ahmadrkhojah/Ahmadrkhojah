@@ -55,7 +55,8 @@ best effort: uiautomator fails on animated screens and briefly pauses accessibil
 package, activity_top), `logcat` (bounded; `buffer` = main, crash, events or system, for example a crash that has rolled out of the main log), `settings_get` (allowlist), `files` list/pull, `job_result`.
 
 Actions are refused while the TV is **in use** (something playing; or the screen is on and either something is
-paused or an app other than an idle app is in front; or the state can't be read), unless `force: true`:
+paused or an app other than an idle app is in front; or the state can't be read; a paused AirPlay session,
+`io.github.jqssun.airplay`, counts only while that app is in front), unless `force: true`:
 `key`, `text`, `launch`, `force_stop`, `install_apk`, `manage_package` (disable / enable / uninstall,
 `confirm` = the package name), `settings_put` (allowlist and value patterns, `confirm` = the key), `files` push,
 and the key sequences of `frame_test`, `webview_trace`, `perfetto_trace`.

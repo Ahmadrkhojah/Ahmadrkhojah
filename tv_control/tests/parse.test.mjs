@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseGfxinfo, gfxLine, parseState, parseUiDump, parseTpCsv, frameTimelineSummary, redact, focusPackage } from '../rootfs/tvc/parse.mjs';
+import { STATE_CMD, parseGfxinfo, gfxLine, parseState, parseUiDump, parseTpCsv, frameTimelineSummary, redact, focusPackage } from '../rootfs/tvc/parse.mjs';
 import { decodePng, encodePng, downscale, meanLuma } from '../rootfs/tvc/png.mjs';
 import { summarizeTrace } from '../rootfs/tvc/cdp.mjs';
 import { perfettoConfig } from '../rootfs/tvc/perfetto.mjs';
@@ -34,6 +34,14 @@ test('state: wakefulness, focus, media sessions, home activity', () => {
   assert.equal(parseState(FIX('state-awake-panel.txt')).focus, 'io.example.panel', 'F4: null window, focused app used');
   assert.equal(parseState(FIX('state-awake-unknown.txt')).focus, null);
   assert.equal(focusPackage('mCurrentFocus=null'), null);
+});
+
+test('0.1.9: time of the last key press, both spellings, newest group; not the no-change-lights or attention ones', () => {
+  const st = (l) => parseState(`@@POWER\n  mWakefulness=Awake\n${l}\n@@END`).activity;
+  assert.equal(st('  mLastUserActivityTime=66618709 (11367082 ms ago)\n  mLastUserActivityTimeNoChangeLights=99999999 (1 ms ago)\n mLastUserActivityTime(excludingAttention)=99999999'), 66618709);
+  assert.equal(st('    lastUserActivityTime=5 (3 ms ago)\n    lastUserActivityTime=9 (1 ms ago)'), 9);
+  assert.equal(st(''), null);
+  assert.match(STATE_CMD, /astUserActivityTime=/);
 });
 
 test('uiautomator: text, descriptions, focus, entities decoded', () => {

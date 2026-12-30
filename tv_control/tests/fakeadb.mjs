@@ -10,6 +10,12 @@ export const lan = (d) => ['192', '168', '1', d].join('.');
 export const tsip = (c, d) => ['100', '101', c, d].join('.');
 
 /**
+ * 0.1.9: `cec` ('0' | '1') = a box that knows `cmd hdmi_control cec_setting` (the Google TV Streamer); without it the box
+ * answers like the TCL and the Haier. `cecStuck`: set does nothing. `cecAnswer`: a fixed answer to get. `cecGetOdd`: get is
+ * unclear while it is off (true) or on ('on'). `cecGetThrows`: get throws while the setting has this value. `cecThrows`: set
+ * throws, before or ('after') after the value changed. `cecOnWakes`: the screen after CEC goes on (the Streamer wakes),
+ * `cecWakeReads`: only after that many more state reads. `onWoken(t, n)`: before the n-th state read after that wake.
+ * `front`, `media`, `userActivity` change what a state fixture says.
  * tvs: { '<host:port>': { state: 'device'|'unauthorized'|'missing', screen fixture name, settings: {}, packages: [], system: [] } }
  * Returns { adb, calls, shells(serial) }.
  */
@@ -33,8 +39,31 @@ export function fakeAdb(tvs, { pngFor } = {}) {
     if (verb === 'forward') return r('40001\n');
     if (verb !== 'shell') return r('', 1, 'unknown');
     t.log = t.log || []; t.log.push(cmd);
-    if (cmd.startsWith('echo @@POWER')) return r(FIX(t.screen));
+    if (cmd.startsWith('echo @@POWER')) {
+      if (t.wakeIn !== undefined && t.wakeIn-- <= 0) { delete t.wakeIn; t.screen = t.cecOnWakes; t.woken = 0; if (t.userActivity !== undefined) t.userActivity += 1000; }
+      if (t.woken !== undefined) t.onWoken?.(t, ++t.woken);
+      let out = FIX(t.screen);
+      // userActivity: the TV's own clock (ms) of the last key press, as `dumpsys power` prints it.
+      if (t.userActivity !== undefined) out = out.replace(/^( *mWakefulness=.*)$/m, `$1\n  mLastUserActivityTime=${t.userActivity} (1500 ms ago)`);
+      if (t.media) out = out.replace('@@MEDIA', `@@MEDIA\n${t.media.map(([p, st]) => `      package=${p}\n      state=PlaybackState {state=${st}, position=0}`).join('\n')}`);
+      if (t.front) out = out.replace(/com\.example\.home\/com\.example\.ui\.HomeActivity\}/, `${t.front}/.Main}`);
+      return r(out);
+    }
     let m;
+    if ((m = /^cmd hdmi_control cec_setting (get|set) hdmi_cec_enabled(?: ([01]))?(?: 2>&1)?$/.exec(cmd))) {
+      // Binder's default answer goes to stderr with exit code 0.
+      const say = (x) => (cmd.endsWith('2>&1') ? r(`${x}\n`) : r('', 0, `${x}\n`));
+      if (t.cecAnswer !== undefined) return r(t.cecAnswer);
+      if (t.cec === undefined) return say('No shell command implementation.');
+      if (m[1] === 'get' && t.cecGetThrows === t.cec) throw new Error(`Command failed: adb -s ${serial} shell`);
+      if (m[1] === 'get' && t.cecGetOdd && (t.cec === '0') === (t.cecGetOdd === true)) return r('?');
+      if (m[1] === 'get') return r(`hdmi_cec_enabled = ${t.cec}\n`);
+      if (t.cecThrows && t.cecThrows !== 'after') throw new Error('adb died');
+      if (!t.cecStuck) t.cec = m[2];
+      if (m[2] === '1' && t.cecOnWakes) t.wakeIn = t.cecWakeReads || 0;
+      if (t.cecThrows === 'after') throw new Error(`Command failed: adb -s ${serial} shell`);
+      return r(`hdmi_cec_enabled = ${m[2]}\n`);
+    }
     if ((m = /^settings get (\w+) (\w+)$/.exec(cmd))) return r(`${t.settings?.[`${m[1]}/${m[2]}`] ?? 'null'}\n`);
     if ((m = /^settings put (\w+) (\w+) '?([^']*)'?$/.exec(cmd))) {
       t.settings = t.settings || {}; t.settings[`${m[1]}/${m[2]}`] = m[3];

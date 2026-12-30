@@ -86,9 +86,23 @@ the camera's image.
 Long work runs as a job (frame_test, webview_trace, perfetto_trace, install_apk): the call waits up to about
 20 s, then returns a job id for `job_result` (Home Assistant allows 30 s per call).
 
-`guarded_wake`: `key WAKEUP wake: true` reads `hdmi_control_enabled`, sets it to 0, reads it back (stops if it isn't
-0), then wakes the TV. CEC stays off until SLEEP is sent through this app (or the app sees the TV asleep, every
-5 minutes); then the old value is put back. Pending restores survive restarts (`/data/tvc-state`).
+`guarded_wake`: `key WAKEUP wake: true` switches two settings off, reads both back (no wake if one isn't 0), then wakes
+the TV: `hdmi_control_enabled` (`settings`) and `hdmi_cec_enabled` (`cmd hdmi_control cec_setting`; the one the Google TV
+Streamer obeys). A TV that says it doesn't have the second command uses the first alone; an unclear answer means no wake.
+The answer names what was switched off. What was on is noted before the first change and survives restarts
+(`/data/tvc-state`). Both go back only while the screen is Asleep, and are read again:
+- `hdmi_control_enabled`: after any SLEEP through this app, or by the 5-minute check.
+- `hdmi_cec_enabled`: **only by `key SLEEP` with `others_off: true`**, which means you have just read that the TV set this
+  box is plugged into and the receiver are both off. Switching it on can take over the TV set's picture, and a SLEEP after
+  it can switch the set off while somebody uses another source; this app can't see the TV set. The call sends SLEEP
+  first, or no key if the box already sleeps. Switching it on wakes the Streamer: the app looks twice in 4 s (once more if
+  it woke in between) and sends SLEEP once more, unless something plays, another app came up or a key was pressed.
+  If the TV stops answering during this, the answer says that it may be on. While it is noted as off, a SLEEP without
+  `others_off` is sent only if it really reads 0, force or not.
+  Without `others_off` it stays off, and the answer and `list_tvs` say so (`hdmi_cec_held_off_since`, `hdmi_cec_still_off`,
+  also while the TV is offline).
+  A TV with `no_sleep` that knows this setting gets no guarded wake: its hold could never be ended.
+  While it is off, that box can't switch the TV set or the receiver on, also not for a person with the remote.
 After any plain SLEEP the app reads the screen again 2 s later; if the screensaver is up it sends SLEEP once more
 (audited as a follow-up). With CEC on, a SLEEP may also send CEC Standby and switch the TV set and receiver off: that
 is a switch-off, never a wake.
@@ -127,6 +141,10 @@ An away TV is used only while it is online, and only after its owner has accepte
 `install_apk share_file`. `/data`: token, own ADB key (`adbhome`), tailnet node state: all left out of backups.
 
 ## Undo / turn off
+**First end a held-off HDMI-CEC**, before going back to 0.1.8 or older, restoring an app backup or uninstalling: `list_tvs` must
+show no `hdmi_cec_held_off_since` (if it does: `key SLEEP` with `others_off: true`, see `guarded_wake`), and on the TV
+`cmd hdmi_control cec_setting get hdmi_cec_enabled` must say `= 1`. Otherwise the note is lost and it stays off for good.
+
 Stop the app (Settings → Apps → TV Control → Stop) and remove its entry in Settings → Devices & services →
 Model Context Protocol. To remove: uninstall the app; its own ADB key goes with it. TVs keep the key prompt
 history; revoke on a TV with Developer options → Revoke USB debugging authorizations (that also revokes Home

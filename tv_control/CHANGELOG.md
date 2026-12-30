@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.9 (30 Dec 2026)
+- Guarded wake: HDMI-CEC is now really switched off. The Google TV Streamer obeys `hdmi_cec_enabled`
+  (`cmd hdmi_control cec_setting`), not `hdmi_control_enabled`: the old guard switched only the latter off and said
+  "HDMI-CEC off", but 3 s after the wake the receiver came on and 11 s after it the TV set. Now both are switched off
+  and both must read 0, or WAKEUP is not sent. The answer says which of the two were switched off. An unclear answer to
+  either question also means no wake. A TV that says it doesn't have the second command works as before.
+- New argument `others_off: true` for `key SLEEP`: you have just read that the TV set and the receiver are both off. Only
+  then does `hdmi_cec_enabled` go back on, and only then does the box get one more SLEEP if that wakes it (not if something
+  plays, another app came up or a key was pressed). Why: switching it on can take over the TV set's picture, and a SLEEP
+  after it can switch the set off while somebody uses another source. This app can't see the TV set.
+- SLEEP without it works as before and says that `hdmi_cec_enabled` is still off and how to end that. The confirmed call
+  also works on a box that already sleeps. The 5-minute check puts back only `hdmi_control_enabled` and sends no key.
+  `list_tvs` shows the hold, also while the TV is offline: `hdmi_cec_held_off_since` and `hdmi_cec_still_off`.
+- If the TV stops answering during the switch back, the answer says what may be on. While `hdmi_cec_enabled` is noted as off, a
+  SLEEP without `others_off` goes out only if it really reads 0.
+- A TV with `no_sleep` that knows `hdmi_cec_enabled` gets no guarded wake: the hold could never be ended.
+- The old values are noted before the first change, so an app restart in the middle loses nothing. A note made by 0.1.8
+  (one value) is still restored.
+- **Before going back to 0.1.8, restoring an app backup or uninstalling: end the hold first** (README, Undo). 0.1.8 doesn't
+  know the second setting: it drops the note and HDMI-CEC stays off for good.
+- Tested with a fake TV only; the first real wake is the test.
+
 ## 0.1.8 (25 Dec 2026)
 - screenshot: a TV that prints lines of its own before the picture works too (first 4 KB). The Haier's graphics driver
   prints two such lines; there `screenshot` always said "not a PNG".

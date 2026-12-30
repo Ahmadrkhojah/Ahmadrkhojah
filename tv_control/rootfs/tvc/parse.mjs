@@ -3,7 +3,7 @@
 
 /** The one shell line that reads a TV's state. Fixed text: no user input in it. */
 export const STATE_CMD = [
-  'echo @@POWER', "dumpsys power | grep -E 'mWakefulness=|Display Power: state='",
+  'echo @@POWER', "dumpsys power | grep -E 'mWakefulness=|Display Power: state=|[lL]astUserActivityTime='",
   'echo @@WINDOW', "dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp='",
   'echo @@MEDIA', "dumpsys media_session | grep -E '^ +package=|state=PlaybackState'",
   'echo @@HOME', 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tail -n 1',
@@ -28,11 +28,15 @@ export function focusPackage(line) {
   return m ? m[1] : null;
 }
 
-/** Parse STATE_CMD output into { screen, focus, media: [{pkg, state}], home }. */
+/** Parse STATE_CMD output into { screen, focus, media: [{pkg, state}], home, activity }. */
 export function parseState(text) {
   const s = sections(text);
   const power = (s.POWER || []).join('\n');
   const w = /mWakefulness=(\w+)/.exec(power);
+  // 0.1.9: when a key last reached this TV, in ms on the TV's own clock (null = not printed). Android 11 prints
+  // mLastUserActivityTime, newer ones may print lastUserActivityTime per display group: the newest counts. The
+  // ...NoChangeLights and (excludingAttention) lines are left out: they also move without a key (TCL, 24 Dec 2026).
+  const acts = [...power.matchAll(/^\s*(?:mL|l)astUserActivityTime=(\d+)/gm)].map((m) => Number(m[1]));
   const win = s.WINDOW || [];
   const cur = win.find((l) => l.includes('mCurrentFocus='));
   const app = win.find((l) => l.includes('mFocusedApp='));
@@ -57,6 +61,7 @@ export function parseState(text) {
     focusedApp: app ? focusPackage(app.slice(app.indexOf('mFocusedApp='))) : null,
     media,
     home: hm ? hm[1] : null,
+    activity: acts.length ? Math.max(...acts) : null,
   };
 }
 

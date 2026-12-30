@@ -75,6 +75,8 @@ export const DEFAULT_IDLE_APPS = Object.freeze([
 // Media session states (android.media.session.PlaybackState): 3 playing, 4 fast-forwarding, 5 rewinding,
 // 6 buffering, 8 connecting, 9 skipping back, 10 skipping forward, 11 skipping to queue item. 2 paused.
 const ACTIVE_STATES = new Set([3, 4, 5, 6, 8, 9, 10, 11]);
+/** Is anything playing (or loading, seeking, skipping) on this TV? */
+export function isPlaying(state) { return (state?.media || []).some((m) => ACTIVE_STATES.has(m.state)); }
 
 /**
  * Is somebody using this TV? state = { reachable, screen, focus, media: [{pkg, state}] } (from parse.readState).
@@ -106,12 +108,14 @@ export function inUse(state, idleApps = DEFAULT_IDLE_APPS) {
  * sequence can wake it with HDMI-CEC on, which turns other devices on), not even with force. The only way
  * in is WAKEUP with wake: true, which goes through the CEC guard.
  */
-export function asleepInputProblem(tv, state, { wakeFlow = false, keys = null, long = false } = {}) {
+export function asleepInputProblem(tv, state, { wakeFlow = false, keys = null, long = false, restoreOnly = false } = {}) {
   if (!(tv.rules || []).includes('guarded_wake') || wakeFlow) return null;
   if (state && state.screen === 'Awake') return null;
   // 0.1.2 (live test 16 Dec 2026): one plain SLEEP while the screensaver runs can only put the TV to sleep, never
   // wake anything, so it is let through (the Streamer went from SLEEP to Asleep and later into its screensaver).
   if (state && state.screen === 'Dreaming' && !long && Array.isArray(keys) && keys.length === 1 && keys[0] === 'SLEEP') return null;
+  // 0.1.9: a SLEEP call that only puts HDMI-CEC back on a TV that already sleeps. The caller sends no SLEEP then.
+  if (state && state.screen === 'Asleep' && restoreOnly) return null;
   return `${tv.id} is not awake (${state?.screen || 'unknown'}): nothing is sent to it, not even with force. Wake it first with key WAKEUP and wake: true.`;
 }
 

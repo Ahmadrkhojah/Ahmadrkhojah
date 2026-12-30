@@ -10,7 +10,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  KEYS, KEY_NAMES, NAV_KEYS, keyName, checkKey, inUse, neverTouch, confirmProblem, settingProblem, tvPathProblem,
+  KEYS, KEY_NAMES, NAV_KEYS, keyName, checkKey, inUse, isPlaying, neverTouch, confirmProblem, settingProblem, tvPathProblem,
   apkUrlProblem, textProblem, familyPushProblem, shq, asleepInputProblem, panelProblem, okProblem, SEQ_KEYS, OK_KEYS, LOG_TAG, LOG_BUFFERS, PACKAGE, PROCESS, ACTIVITY, SHA256, SHARE_NAME, SETTINGS, DEFAULT_IDLE_APPS,
 } from './policy.mjs';
 import { STATE_CMD, parseState, mediaName, parseGfxinfo, gfxLine, parseUiDump, redact } from './parse.mjs';
@@ -27,6 +27,8 @@ const stamp = () => new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+
 // Home Assistant converts each schema and one it can't read drops every tool, so no anyOf/oneOf/$ref).
 const TV = { type: 'string', description: 'TV id (see list_tvs)' };
 const FORCE = { type: 'boolean', description: 'Act even though the TV is in use. Only when the owner said so.' };
+const OTHERS_OFF = 'Only with SLEEP, after a guarded wake. true = you have just read (in the last minute, in Home Assistant) that BOTH the TV set this box is plugged into (the LG) and the audio receiver are off; not unavailable, unknown or on another source. '
+  + 'Then hdmi_cec_enabled goes back on and the box gets one more SLEEP if that wakes it. With the TV set on, this could take over its picture and switch it off while somebody uses another source. Works on a box that already sleeps too (no key then, only the switch back).';
 const KEYLIST = { type: 'array', items: { type: 'string', enum: SEQ_KEYS }, description: 'Moves and BACK sent during the test, in order (max 60). Never OK: a sequence cannot know what a press lands on.' };
 const INTERVAL = { type: 'integer', minimum: 150, maximum: 3000, description: 'Time between keys in ms (default 1200)' };
 export const TOOL_DEFS = [
@@ -39,7 +41,8 @@ export const TOOL_DEFS = [
     inputSchema: { type: 'object', properties: { tv: TV }, required: ['tv'] } },
   { name: 'key', description: `Press a remote key. Keys: ${KEY_NAMES.join(', ')}. Refused while the TV is in use unless force. Some TVs refuse HOME or SLEEP, or need wake: true for WAKEUP.`,
     inputSchema: { type: 'object', properties: { tv: TV, key: { type: 'string', enum: KEY_NAMES }, long: { type: 'boolean', description: 'Long press' },
-      repeat: { type: 'integer', minimum: 1, maximum: 20, description: 'Press N times (default 1)' }, wake: { type: 'boolean', description: 'Needed for WAKEUP on a guarded TV' }, force: FORCE }, required: ['tv', 'key'] } },
+      repeat: { type: 'integer', minimum: 1, maximum: 20, description: 'Press N times (default 1)' }, wake: { type: 'boolean', description: 'Needed for WAKEUP on a guarded TV' },
+      others_off: { type: 'boolean', description: OTHERS_OFF }, force: FORCE }, required: ['tv', 'key'] } },
   { name: 'text', description: 'Type text into the focused field (printable ASCII, max 200).',
     inputSchema: { type: 'object', properties: { tv: TV, text: { type: 'string' }, force: FORCE }, required: ['tv', 'text'] } },
   { name: 'launch', description: 'Open an app by package (its TV launcher activity), or a given activity.',
@@ -121,7 +124,11 @@ export function createTools(deps) {
   const cecFile = dirs.state ? path.join(dirs.state, 'cec-pending.json') : null;
   let cecPending = {};
   try { if (cecFile) cecPending = JSON.parse(fs.readFileSync(cecFile, 'utf8')) || {}; } catch { cecPending = {}; }
-  const saveCec = () => { if (cecFile) { try { fs.writeFileSync(cecFile, JSON.stringify(cecPending), { mode: 0o600 }); } catch (e) { log(`cec state not saved: ${e.message}`); } } };
+  // 0.1.9: written to a second file and renamed, so an app stopped halfway never leaves half a file. False = not saved.
+  const saveCec = () => {
+    if (!cecFile) return true;
+    try { fs.writeFileSync(`${cecFile}.tmp`, JSON.stringify(cecPending), { mode: 0o600 }); fs.renameSync(`${cecFile}.tmp`, cecFile); return true; } catch (e) { log(`cec state not saved: ${e.message}`); return false; }
+  };
 
   // ---------------------------------------------------------------- per-TV lock and key rate
   const locks = new Map(); // id -> { chain, depth, job }
@@ -208,10 +215,10 @@ export function createTools(deps) {
    * Refuse an action on a TV that is in use, unless force. input = { kind, keys, long, pkg, activity } for
    * anything that sends input: then the asleep gate (F1) and the panel gate (F2) apply first, force or not.
    */
-  async function guard(tv, serial, force, { input = null, wakeFlow = false } = {}) {
+  async function guard(tv, serial, force, { input = null, wakeFlow = false, restoreOnly = false } = {}) {
     const st = await readState(tv, serial);
     if (input) {
-      const a1 = asleepInputProblem(tv, st, { wakeFlow, keys: input.keys || null, long: input.long === true }); if (a1) refuse(a1);
+      const a1 = asleepInputProblem(tv, st, { wakeFlow, keys: input.keys || null, long: input.long === true, restoreOnly }); if (a1) refuse(a1);
       const a2 = panelProblem(st, panelApps, input); if (a2) refuse(a2);
     }
     const u = inUse(st, idleApps);
@@ -257,31 +264,166 @@ export function createTools(deps) {
   }
   const intervalOf = (v) => { const n = v === undefined ? 1200 : v; if (!Number.isInteger(n) || n < 150 || n > 3000) refuse('interval_ms must be 150-3000.'); return n; };
 
-  async function cecGet(tv, serial) { return (await sh(tv, serial, 'settings get global hdmi_control_enabled')).out.trim(); }
+  // The two HDMI-CEC switches. 0.1.9 (live, 15 and 30 Dec 2026): the Google TV Streamer obeys only the second; with
+  // hdmi_control_enabled 0 alone it still switched the receiver and the TV set on. `key` is the name in the pending file.
+  const CEC = [
+    { key: 'value', name: 'hdmi_control_enabled', get: 'settings get global hdmi_control_enabled', put: (v) => `settings put global hdmi_control_enabled ${v}` },
+    // 2>&1: a box without the command says so on stderr with exit code 0, which adb.shell would drop.
+    { key: 'cec', name: 'hdmi_cec_enabled', get: 'cmd hdmi_control cec_setting get hdmi_cec_enabled 2>&1', put: (v) => `cmd hdmi_control cec_setting set hdmi_cec_enabled ${v} 2>&1` },
+  ];
+  // Only the box's own words for "I don't have this command". An adb error ("device ... not found") is no such answer,
+  // and "Can't find service" neither: a box that has just started says that too (review F6).
+  const CEC_UNKNOWN = /No shell command implementation|Unknown (?:command|operation|option)|\bsh: .*not found|Setting .*does not exist/i;
+  /**
+   * What a switch reads: '0', '1', 'null' (first one never set = on), null (this TV doesn't know the second one), or
+   * '?' for any other answer. Never the raw text: an adb error can hold the TV's address (review F5).
+   */
+  async function cecGet(tv, serial, sw) {
+    const out = (await sh(tv, serial, sw.get)).out.trim();
+    if (sw.key === 'value') return /^(?:0|1|null)$/.test(out) ? out : '?';
+    const m = /^\s*hdmi_cec_enabled\s*=\s*([01])\s*$/m.exec(out);
+    if (m) return m[1];
+    return CEC_UNKNOWN.test(out) ? null : '?';
+  }
+  // Review F1: switching hdmi_cec_enabled on makes the Streamer take over the TV set (21 Nov 2026, away from a game
+  // console), and a SLEEP after it switched the set off in the middle of a game (23 Nov). This app can't see the TV set,
+  // so only a caller who has just read it and the receiver as off may ask for it.
+  const howToEnd = (tv) => `To end it: read in Home Assistant that the TV set ${tv.id} is plugged into (the LG) and the receiver are both off, then send key SLEEP with others_off: true to ${tv.id} (also while it sleeps).`;
+  /** A note with neither setting left in it is no hold: it goes (review G3). */
+  const dropEmptyNote = (id) => { const p = cecPending[id]; if (p && CEC.every((sw) => p[sw.key] === undefined)) delete cecPending[id]; };
+  /** Both switches off and read back 0, then WAKEUP. Anything else: no WAKEUP, and the first one is put back. */
   async function wakeGuarded(tv, serial) {
-    const before = await cecGet(tv, serial);
-    if (before !== '0') {
-      await sh(tv, serial, 'settings put global hdmi_control_enabled 0');
-      const now = await cecGet(tv, serial);
-      if (now !== '0') refuse(`could not switch HDMI-CEC off on ${tv.id} (reads ${now.slice(0, 10)}); WAKEUP not sent.`);
-      if (!cecPending[tv.id]) { cecPending[tv.id] = { value: before === 'null' || before === '' ? '1' : before, since: new Date().toISOString() }; saveCec(); }
+    const was = {};
+    for (const sw of CEC) {
+      was[sw.key] = await cecGet(tv, serial, sw);
+      if (was[sw.key] === '?') refuse(`could not read ${sw.name} on ${tv.id}, so it is unknown whether HDMI-CEC is off; WAKEUP not sent, nothing changed.`);
     }
-    audit({ tool: 'key', tv: tv.id, args: { key: 'WAKEUP', wake: true, cec_before: before } });
+    // Review G4: only a SLEEP call ends the hold, and this TV never gets one.
+    if (was.cec !== null && tv.rules.includes('no_sleep')) refuse(`${tv.id} never gets SLEEP (rule no_sleep), so hdmi_cec_enabled could not be switched back on after a guarded wake; WAKEUP not sent, nothing changed.`);
+    const old = cecPending[tv.id];
+    if (was.cec === null && old?.cec !== undefined) refuse(`${tv.id} says it doesn't know hdmi_cec_enabled, but this app switched it off there before; WAKEUP not sent, nothing changed.`);
+    const todo = CEC.filter((sw) => was[sw.key] !== null && was[sw.key] !== '0');
+    if (todo.length) {
+      // Noted before the first switch, so an app stopped in the middle still knows. Only what this app switches off is
+      // noted (one already 0 is somebody else's), and a value noted by an earlier wake stays.
+      const p = { since: new Date().toISOString(), ...old };
+      for (const sw of todo) p[sw.key] ??= '1';
+      cecPending[tv.id] = p;
+      if (!saveCec()) {
+        if (old) cecPending[tv.id] = old; else delete cecPending[tv.id];
+        refuse(`the old HDMI-CEC values of ${tv.id} could not be saved; WAKEUP not sent, nothing changed.`);
+      }
+      let problem = '';
+      let cecMaybeOff = false;
+      try {
+        for (const sw of todo) {
+          if (sw.key === 'cec') cecMaybeOff = true;
+          await sh(tv, serial, sw.put('0'));
+          const now = await cecGet(tv, serial, sw);
+          if (now === '0') continue;
+          if (sw.key === 'cec' && now === '1') cecMaybeOff = false;
+          problem = `${sw.name} reads ${now === '?' ? 'something unclear' : now}`;
+          break;
+        }
+      } catch { problem = 'the TV stopped answering'; }
+      if (problem) {
+        // Review F2: hdmi_cec_enabled is never switched on here (that wakes the box). Surely still 1: nothing to hold.
+        if (!cecMaybeOff && old?.cec === undefined) { delete p.cec; dropEmptyNote(tv.id); saveCec(); }
+        const back = await restoreCec(tv, serial).then((r) => r.text, () => ' What was changed is not back yet.');
+        refuse(`could not switch HDMI-CEC off on ${tv.id} (${problem}); WAKEUP not sent.${back}`);
+      }
+    }
+    audit({ tool: 'key', tv: tv.id, args: { key: 'WAKEUP', wake: true, cec_before: was.value, hdmi_cec_before: was.cec } });
     await sh(tv, serial, `input keyevent ${KEYS.WAKEUP}`);
     await sleep(1500);
     const st = await readState(tv, serial);
-    return ok(`${tv.id}: WAKEUP sent with HDMI-CEC off (was ${before}); screen now ${st.screen}, in front: ${st.focus || 'nothing'}. `
-      + 'CEC stays off until SLEEP is sent to this TV through TV Control (then it is put back).');
+    const did = CEC.filter((sw) => was[sw.key] !== null).map((sw) => (was[sw.key] === '0' ? `${sw.name} was already 0` : `${sw.name} ${was[sw.key]} -> 0`)).join(', ');
+    const unknown = was.cec === null ? '; hdmi_cec_enabled is not known on this TV, so only the first one is off' : '';
+    const end = cecPending[tv.id]?.cec !== undefined
+      ? `hdmi_cec_enabled stays off until you end it. When you are done, read in Home Assistant that the TV set ${tv.id} is plugged into (the LG) and the receiver are both off, then send key SLEEP with others_off: true. SLEEP alone puts the box to sleep but leaves it off.`
+      : 'CEC stays off until SLEEP is sent to this TV through TV Control (then it is put back).';
+    return ok(`${tv.id}: WAKEUP sent with HDMI-CEC off (${did}${unknown}); screen now ${st.screen}, in front: ${st.focus || 'nothing'}. ${end}`);
   }
-  async function restoreCecIfAsleep(tv, serial) {
+  /**
+   * Put back what a guarded wake switched off, only while the screen is Asleep (looked at before every write), and read
+   * it back. hdmi_cec_enabled only with withCec (the caller confirmed that the TV set and the receiver are off); without
+   * it that one stays off and stays noted. Returns { text, cecOn }: cecOn = it was switched on just now, which wakes
+   * the Streamer.
+   */
+  async function restoreCec(tv, serial, { withCec = false } = {}) {
     const p = cecPending[tv.id];
-    if (!p) return '';
-    const st = await readState(tv, serial);
-    if (st.screen !== 'Asleep') return ` HDMI-CEC is still off (screen ${st.screen}); it is put back once the TV sleeps.`;
-    await sh(tv, serial, `settings put global hdmi_control_enabled ${p.value === '0' ? '0' : '1'}`);
-    const v = await cecGet(tv, serial);
-    if (v === (p.value === '0' ? '0' : '1')) { delete cecPending[tv.id]; saveCec(); audit({ tool: 'cec_restore', tv: tv.id, args: { value: v } }); return ` HDMI-CEC back to ${v}.`; }
-    return ` HDMI-CEC restore did not stick (reads ${v.slice(0, 10)}).`;
+    if (!p) return { text: '', cecOn: false };
+    let unclear = false; // switched on just now, but the answer after it is neither 0 nor 1
+    const heldText = () => (p.cec !== undefined ? ` hdmi_cec_enabled ${unclear ? 'may be ON now' : 'is still off'}. ${howToEnd(tv)}` : '');
+    const now = CEC.filter((sw) => p[sw.key] !== undefined && (sw.key !== 'cec' || withCec));
+    const target = (sw) => (p[sw.key] === '0' ? '0' : '1');
+    let cecOn = false;
+    for (const sw of now) {
+      const st = await readState(tv, serial);
+      if (st.screen !== 'Asleep') return { text: ` HDMI-CEC is still off (screen ${st.screen}); it can go back only while the TV sleeps.${heldText()}`, cecOn };
+      if ((await cecGet(tv, serial, sw)) === target(sw)) continue;
+      if (sw.key === 'cec') cecOn = target(sw) === '1';
+      await sh(tv, serial, sw.put(target(sw)));
+    }
+    const right = []; const wrong = [];
+    for (const sw of now) {
+      const v = await cecGet(tv, serial, sw);
+      if (v === target(sw)) { right.push(sw); continue; }
+      if (sw.key === 'cec' && v !== '0') unclear = true;
+      wrong.push(`${sw.name} reads ${v === '0' || v === '1' ? v : 'something unclear'}`);
+    }
+    if (right.length) {
+      audit({ tool: 'cec_restore', tv: tv.id, args: Object.fromEntries(right.map((sw) => [sw.name, target(sw)])) });
+      for (const sw of right) delete p[sw.key];
+      dropEmptyNote(tv.id);
+      saveCec();
+    }
+    const done = right.length ? ` HDMI-CEC back to 1 (${right.map((sw) => sw.name).join(', ')}).` : '';
+    return { text: `${done}${wrong.length ? ` HDMI-CEC restore did not stick (${wrong.join(', ')}).` : ''}${heldText()}`, cecOn };
+  }
+  /**
+   * Switching hdmi_cec_enabled on wakes the Streamer (seen 22 Nov and 22, 23, 24, 29 Dec 2026). After a confirmed SLEEP
+   * call it goes back to sleep with one more SLEEP, unless something plays, another app than before (and not an idle
+   * one) is up, or a key reached the TV meanwhile (review F7: two looks once it is awake; their key times must be equal).
+   */
+  async function sleepAgainAfterCec(tv, serial, frontBefore) {
+    await sleep(1500);
+    let first = await readState(tv, serial);
+    await sleep(2500);
+    let st = await readState(tv, serial);
+    if (st.screen === 'Asleep') return '';
+    // It woke between the two looks: that wake itself moved the key time, so compare from here.
+    if (first.screen === 'Asleep') { first = st; await sleep(1500); st = await readState(tv, serial); if (st.screen === 'Asleep') return ''; }
+    const up = `That woke the TV (screen ${st.screen}, in front: ${st.focus || 'nothing'})`;
+    if (st.activity !== first.activity) return ` ${up}, and a key was pressed on it since; left as it is.`;
+    const same = st.reachable && !isPlaying(st) && !!st.focus && st.focus === frontBefore;
+    if (inUse(st, idleApps).inUse && !same) return ` ${up}; left as it is.`;
+    audit({ tool: 'key', tv: tv.id, args: { key: 'SLEEP', followup: true, after: 'cec_restore', screen_before: st.screen } });
+    await sh(tv, serial, `input keyevent ${KEYS.SLEEP}`, { timeoutMs: 5000 });
+    await sleep(1500);
+    return ` That woke the TV; SLEEP sent once more, screen now ${(await readState(tv, serial)).screen}.`;
+  }
+  /**
+   * The end of a SLEEP call. The confirmed switch back can take 7 s of waiting plus 13 adb calls, so it starts
+   * only with CEC_ROOM_MS left of this call's time; the caller then sends the same call again (the box sleeps by then).
+   */
+  const CEC_ROOM_MS = 15_000;
+  async function endHold(tv, serial, { othersOff, frontBefore, deadline }) {
+    if (!cecPending[tv.id]) return '';
+    if (othersOff && cecPending[tv.id].cec !== undefined && deadline - Date.now() < CEC_ROOM_MS) {
+      return ' Too little time left in this call to switch hdmi_cec_enabled back on; it is still off. Read the TV set and the receiver again and send the same call once more.';
+    }
+    // Review G1: an answer lost here must not hide what may have happened. The error text stays out (F5).
+    const again = `Look at list_tvs, read in Home Assistant that the TV set ${tv.id} is plugged into (the LG) and the receiver are both off, then send key SLEEP with others_off: true once more.`;
+    let back;
+    try { back = await restoreCec(tv, serial, { withCec: othersOff }); } catch {
+      if (othersOff && cecPending[tv.id]?.cec !== undefined) return ` The TV stopped answering during the switch back: hdmi_cec_enabled may be ON now and the box awake. ${again}`;
+      return ` The TV stopped answering: hdmi_control_enabled may still be off (tried again every 5 minutes while it sleeps).${cecPending[tv.id]?.cec !== undefined ? ` hdmi_cec_enabled is still off. ${howToEnd(tv)}` : ''}`;
+    }
+    if (!back.cecOn) return back.text;
+    try { return back.text + await sleepAgainAfterCec(tv, serial, frontBefore); } catch {
+      return `${back.text} Then the TV stopped answering: the box may be awake with HDMI-CEC on. If it is: ${again}`;
+    }
   }
 
   // ---------------------------------------------------------------- handlers
@@ -300,11 +442,12 @@ export function createTools(deps) {
         const st = await readState(t, serial);
         const u = inUse(st, idleApps);
         return { ...base, status: 'online', screen: st.screen, in_front: st.focus, home_app: st.home,
-          media: st.media.map((m) => `${m.pkg || '?'} ${mediaName(m.state)}`), in_use: u.inUse, why: u.why,
-          ...(cecPending[t.id] ? { hdmi_cec_held_off_since: cecPending[t.id].since } : {}) };
+          media: st.media.map((m) => `${m.pkg || '?'} ${mediaName(m.state)}`), in_use: u.inUse, why: u.why };
       } catch (e) { return { ...base, status: 'offline', detail: String(e.message).slice(0, 200) }; }
     }));
-    return ok(json(rows));
+    // Review G2: on every row, whatever the TV answers: "no hold here" is what is checked before a rollback.
+    const hold = (p) => (p ? { hdmi_cec_held_off_since: p.since, hdmi_cec_still_off: CEC.filter((sw) => p[sw.key] !== undefined).map((sw) => sw.name) } : {});
+    return ok(json(rows.map((r) => ({ ...r, ...hold(cecPending[r.id]) }))));
   };
 
   // Review F3: text by default (Home Assistant's MCP server turns image content into base64 text). The picture is
@@ -348,16 +491,29 @@ export function createTools(deps) {
     return ok(cut(redact(lines.join('\n'))));
   };
 
-  H.key = async (a) => {
+  H.key = async (a, ctx) => {
     const tv = tvOf(a.tv);
     const repeat = a.repeat === undefined ? 1 : a.repeat;
     const p = checkKey(tv, a.key, { long: a.long === true, repeat, wake: a.wake === true });
     if (p) refuse(p);
     const k = keyName(a.key);
+    if (a.others_off !== undefined && (typeof a.others_off !== 'boolean' || k !== 'SLEEP')) refuse('others_off (true or false) goes only with key SLEEP.');
+    const othersOff = a.others_off === true;
     const wakeFlow = k === 'WAKEUP' && tv.rules.includes('guarded_wake');
     return withLock(tv, async () => {
       const serial = await ready(tv);
-      await guard(tv, serial, a.force, { input: { kind: 'key', keys: [k], long: a.long === true }, wakeFlow });
+      const restoreOnly = othersOff && a.long !== true && cecPending[tv.id]?.cec !== undefined;
+      const { st } = await guard(tv, serial, a.force, { input: { kind: 'key', keys: [k], long: a.long === true }, wakeFlow, restoreOnly });
+      if (restoreOnly && st.screen === 'Asleep') {
+        audit({ tool: 'key', tv: tv.id, args: { key: 'SLEEP', others_off: true, sent: false, force: a.force === true } });
+        return ok(`${tv.id}: already asleep, no SLEEP sent.${await endHold(tv, serial, { othersOff, frontBefore: st.focus, deadline: ctx.deadline })}`);
+      }
+      if (k === 'SLEEP' && !othersOff && cecPending[tv.id]?.cec !== undefined) {
+        // Review G1: the note says off, but a lost answer or another program may have left it on. A SLEEP with CEC on can
+        // switch the TV set off while somebody uses another source, so it needs a clear 0, force or not.
+        const v = await cecGet(tv, serial, CEC[1]);
+        if (v !== '0') refuse(`SLEEP not sent to ${tv.id}: hdmi_cec_enabled was noted as off but ${v === '1' ? 'reads 1 (on)' : 'gives no clear answer'}, and with it on a SLEEP could switch the TV set (the LG) off. Only when you have just read the TV set and the receiver as off: send it with others_off: true. Is one of them on: leave this box alone.`);
+      }
       // Counted only for keys that are really sent (after every gate).
       if (!rateOk(tv, repeat)) refuse(`Too many keys for ${tv.id} (max 10 a second). Wait a moment.`);
       if (wakeFlow) return wakeGuarded(tv, serial);
@@ -368,7 +524,7 @@ export function createTools(deps) {
       }
       const cmd = a.long === true ? `input keyevent --longpress ${KEYS[k]}`
         : Array.from({ length: repeat }, () => `input keyevent ${KEYS[k]}`).join('; sleep 0.1; ');
-      audit({ tool: 'key', tv: tv.id, args: { key: k, long: a.long === true, repeat, force: a.force === true } });
+      audit({ tool: 'key', tv: tv.id, args: { key: k, long: a.long === true, repeat, force: a.force === true, ...(othersOff ? { others_off: true } : {}) } });
       const r = await sh(tv, serial, cmd, { timeoutMs: 5000 + repeat * 1500 });
       if (r.code !== 0) return fail(`${tv.id}: input failed: ${redact(r.out).slice(0, 200)}`);
       let extra = '';
@@ -383,7 +539,7 @@ export function createTools(deps) {
           await sleep(1500);
           extra = r2.code === 0 ? ' Screensaver came up, SLEEP sent once more.' : ` Screensaver came up; the second SLEEP failed: ${redact(r2.out).slice(0, 120)}`;
         }
-        if (cecPending[tv.id]) extra += await restoreCecIfAsleep(tv, serial);
+        extra += await endHold(tv, serial, { othersOff, frontBefore: st.focus, deadline: ctx.deadline });
       }
       return ok(`${tv.id}: ${k}${a.long === true ? ' (long)' : ''}${repeat > 1 ? ` x${repeat}` : ''} sent.${extra}`);
     });
@@ -779,15 +935,19 @@ export function createTools(deps) {
     return awaitJob(j, ctx.deadline);
   };
 
-  /** Restore HDMI-CEC on TVs that went to sleep some other way (remote, timeout). Called every few minutes. */
+  /**
+   * TVs that went to sleep some other way (remote, timeout), every few minutes: hdmi_control_enabled goes back. It sends
+   * no key and never switches hdmi_cec_enabled on (review F1: nobody is there to look at the TV set first); that one stays
+   * off and list_tvs shows it.
+   */
   async function housekeeping() {
     for (const id of Object.keys(cecPending)) {
       const tv = byId.get(id);
-      if (!tv || tv.problem) continue;
+      if (!tv || tv.problem || cecPending[id].value === undefined) continue;
       const l = locks.get(id);
       if (l && l.depth) continue;
-      // Review F5: inside the TV's lock, and restoreCecIfAsleep re-reads the state there.
-      try { const m = await withLock(tv, async () => restoreCecIfAsleep(tv, await ready(tv))); if (/back to/.test(m)) log(`${id}:${m}`); } catch { /* try next time */ }
+      // Review F5: inside the TV's lock, and restoreCec re-reads the state there.
+      try { const m = (await withLock(tv, async () => restoreCec(tv, await ready(tv)))).text; if (/back to/.test(m)) log(`${id}:${m}`); } catch { /* try next time */ }
     }
   }
 

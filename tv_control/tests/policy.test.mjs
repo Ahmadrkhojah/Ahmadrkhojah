@@ -230,3 +230,11 @@ test('0.1.3: WAKEUP is a panel-safe key (a system key, never delivered to the ap
   assert.match(panelProblem(st, ['io.example.panel'], { kind: 'key', keys: ['WAKEUP'], long: true }) || '', /house panel app/);
   assert.match(panelProblem(st, ['io.example.panel'], { kind: 'key', keys: ['DPAD_CENTER'] }) || '', /house panel app/);
 });
+
+test('0.1.9: restoreOnly lets a SLEEP call in only on a guarded TV that is Asleep', () => {
+  const tv = { id: 's', rules: ['guarded_wake'] }; const o = { keys: ['SLEEP'], restoreOnly: true };
+  assert.equal(asleepInputProblem(tv, { screen: 'Asleep' }, o), null);
+  assert.match(asleepInputProblem(tv, { screen: 'Asleep' }, { keys: ['SLEEP'] }), /not awake/);
+  assert.match(asleepInputProblem(tv, { screen: 'Dozing' }, o), /not awake/);
+  assert.match(asleepInputProblem(tv, null, o), /not awake/);
+});
